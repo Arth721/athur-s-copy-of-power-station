@@ -89,17 +89,29 @@ class Camera:
         self.f = (w / 2.0) / math.tan(math.radians(self.fov_deg) / 2.0)
         self.cx, self.cy = x0 + w / 2.0, y0 + h / 2.0
         self._axes()
+        # the view's half-width and half-height at depth 1, with a 40 px margin:
+        # poly() and seg() cut to these, and skip the cutting when nothing needs it
+        self.kx = (w / 2.0 + 40.0) / self.f
+        self.ky = (h / 2.0 + 40.0) / self.f
 
     def to_cam(self, p):
-        d = sub(p, self.pos)
-        return dot(d, self.right), dot(d, self.up), dot(d, self.fwd)
+        # Written out, not through sub() and dot(): a city frame calls this
+        # tens of thousands of times, and Python's function calls cost.
+        dx, dy, dz = p[0] - self.pos[0], p[1] - self.pos[1], p[2] - self.pos[2]
+        r, u, f = self.right, self.up, self.fwd
+        return (dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2],
+                dx * f[0] + dy * f[1] + dz * f[2])
 
     def project(self, p):
         """World point -> (sx, sy, depth), or None behind the near plane."""
-        x, y, z = self.to_cam(p)
+        dx, dy, dz = p[0] - self.pos[0], p[1] - self.pos[1], p[2] - self.pos[2]
+        fw = self.fwd
+        z = dx * fw[0] + dy * fw[1] + dz * fw[2]
         if z < self.NEAR:
             return None
-        return self.cx + self.f * x / z, self.cy - self.f * y / z, z
+        r, u = self.right, self.up
+        return (self.cx + self.f * (dx * r[0] + dy * r[1] + dz * r[2]) / z,
+                self.cy - self.f * (dx * u[0] + dy * u[1] + dz * u[2]) / z, z)
 
     def horizon_y(self):
         """Screen y of the horizon (flat ground, level camera roll)."""
@@ -119,6 +131,83 @@ class Camera:
                 ca = cut
             else:
                 cb = cut
+        f = self.f
+        return (self.cx + f * ca[0] / ca[2], self.cy - f * ca[1] / ca[2],
+                self.cx + f * cb[0] / cb[2], self.cy - f * cb[1] / cb[2], (ca[2] + cb[2]) / 2.0)
+
+    def poly(self, pts):
+        """A flat 3D polygon cut to the view (Sutherland-Hodgman against the
+        near plane and the four sides, with a small margin) and projected: a
+        flat [x, y, x, y, ...] list for create_polygon, or None if none of it
+        is in view.  Project 20's city: the camera flies among walls and over
+        plazas that pass beside it - cut at the near plane alone, a corner
+        just in front of the lens projects hundreds of thousands of pixels
+        out, which Windows' GDI draws wrongly."""
+        px, py, pz = self.pos
+        rx, ry, rz = self.right
+        ux, uy, uz = self.up
+        fx, fy, fz = self.fwd
+        kx, ky, n = self.kx, self.ky, self.NEAR
+        cam = []
+        inside = True
+        for p in pts:
+            dx, dy, dz = p[0] - px, p[1] - py, p[2] - pz
+            x = dx * rx + dy * ry + dz * rz
+            y = dx * ux + dy * uy + dz * uz
+            z = dx * fx + dy * fy + dz * fz
+            if inside and (z < n or x > z * kx or -x > z * kx or y > z * ky or -y > z * ky):
+                inside = False
+            cam.append((x, y, z))
+        f, cx, cy = self.f, self.cx, self.cy
+        if inside:                                   # the common case: nothing to cut
+            flat = []
+            for x, y, z in cam:
+                flat.append(cx + f * x / z)
+                flat.append(cy - f * y / z)
+            return flat
+        planes = (lambda v: v[2] - n, lambda v: v[0] + v[2] * kx, lambda v: v[2] * kx - v[0],
+                  lambda v: v[1] + v[2] * ky, lambda v: v[2] * ky - v[1])
+        for side in planes:
+            out = []
+            for i, a in enumerate(cam):
+                b = cam[(i + 1) % len(cam)]
+                da, db = side(a), side(b)
+                if da >= 0:
+                    out.append(a)
+                if (da >= 0) != (db >= 0):
+                    k = da / (da - db)
+                    out.append(tuple(a[j] + k * (b[j] - a[j]) for j in range(3)))
+            cam = out
+            if len(cam) < 3:
+                return None
+        f = self.f
+        flat = []
+        for x, y, z in cam:
+            flat += [self.cx + f * x / z, self.cy - f * y / z]
+        return flat
+
+    def seg(self, a, b):
+        """segment() cut to the whole view, as poly() is: (x1, y1, x2, y2,
+        mean depth) or None."""
+        ca, cb = self.to_cam(a), self.to_cam(b)
+        kx, ky, n = self.kx, self.ky, self.NEAR
+        f = self.f
+        if (ca[2] >= n and cb[2] >= n and abs(ca[0]) <= ca[2] * kx and abs(cb[0]) <= cb[2] * kx
+                and abs(ca[1]) <= ca[2] * ky and abs(cb[1]) <= cb[2] * ky):     # nothing to cut
+            return (self.cx + f * ca[0] / ca[2], self.cy - f * ca[1] / ca[2],
+                    self.cx + f * cb[0] / cb[2], self.cy - f * cb[1] / cb[2], (ca[2] + cb[2]) / 2.0)
+        for side in (lambda v: v[2] - n, lambda v: v[0] + v[2] * kx, lambda v: v[2] * kx - v[0],
+                     lambda v: v[1] + v[2] * ky, lambda v: v[2] * ky - v[1]):
+            da, db = side(ca), side(cb)
+            if da < 0 and db < 0:
+                return None
+            if da < 0 or db < 0:
+                k = da / (da - db)
+                cut = tuple(ca[j] + k * (cb[j] - ca[j]) for j in range(3))
+                if da < 0:
+                    ca = cut
+                else:
+                    cb = cut
         f = self.f
         return (self.cx + f * ca[0] / ca[2], self.cy - f * ca[1] / ca[2],
                 self.cx + f * cb[0] / cb[2], self.cy - f * cb[1] / cb[2], (ca[2] + cb[2]) / 2.0)

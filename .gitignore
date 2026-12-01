@@ -61,6 +61,13 @@ projects2026_arm/**/*.o
 # check the firmware's pure-C logic). Derived, per machine - never committed.
 projects2026_arm/**/host/**/*.exe
 projects2026_arm/**/host/**/*.out
+# project 20's host/sitl.py builds the game into a DLL for the PC stand-in
+projects2026_arm/**/host/**/*.dll
+projects2026_arm/**/host/**/*.so
+# ... and arena/server.py builds the multiplayer game into one
+projects2026_arm/**/arena/*.dll
+projects2026_arm/**/arena/*.so
+projects2026_arm/**/arena/__pycache__/
 projects2026_arm/**/__pycache__/
 projects2026_arm/**/host/__pycache__/
 projects2026_arm/_build/__pycache__/
@@ -87,3 +94,4 @@ exam.md
 exam.docx
 exam_*.docx
 ~$*.docx
+projects2026_arm/**/arena/*.dll.new

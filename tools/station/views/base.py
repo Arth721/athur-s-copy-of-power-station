@@ -70,6 +70,10 @@ class View:
     def draw(self):
         pass
 
+    def close(self):
+        """The view is going away (another view, or the window closed): stop
+        anything it started, e.g. music."""
+
     def fnt(self, size, bold=False):
         """A font that grows with the picture, so a projector can read it:
         `size` is in points at a 1100 x 700 canvas."""

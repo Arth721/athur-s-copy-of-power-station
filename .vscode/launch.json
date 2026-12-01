@@ -81,7 +81,7 @@
                 "10_Fixed_Point_And_DMA", "11_Faults_Watchdog_Power", "12_Game",
                 "13_Drone_Attitude", "14_Drone_Missions", "15_Robot_Line_Follower",
                 "16_Robot_Navigation", "17_Robot_Balancing", "18_Robot_Competition",
-                "19_Final_Project"
+                "19_Final_Project", "20_Drone_Shooting_Range"
             ]
         }
     ]

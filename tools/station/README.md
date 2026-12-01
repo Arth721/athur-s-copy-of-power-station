@@ -4,7 +4,21 @@
 uv run tools/station/station.py                          Wokwi in VS Code (default: rfc2217://localhost:4000)
 uv run tools/station/station.py --port COM5              a real Nucleo on USB
 uv run tools/station/station.py --port socket://localhost:4001   with fakeboard.py, no simulator
+uv run tools/station/station.py --host                   project 20: also let a 2nd laptop join the board's game
+uv run tools/station/station.py --join --name Bob        project 20: that 2nd laptop (finds the host on the LAN)
 ```
+
+**Project 20 (Power Station Wars) on two laptops.** The board, in Wokwi on
+one PC, runs the whole match for two players. That PC's station, started with
+`--host`, is player 1. It also answers the LAN question `POWERSTATIONWARS?`
+on UDP 4100 and takes one TCP connection on port 4100 for player 2, so a
+station on another PC can find it with `--join` (or `--join <address>`). Player
+2's lines reach the board with `@1 ` in front (keys, commands, the
+heartbeat). The board's `$PLY,p,slot,online,name` frames become each player's
+own `$YOU`. Later connections only watch. Without `--host` the station turns
+`$PLY,0` into its own `$YOU`, so one laptop plays against the bots. The relay
+is the `Relay` class in `station.py`; `projects2026_arm/20_Drone_Shooting_Range/host/test_relay.py`
+checks it end to end.
 
 The app board's OLED is 128 × 64 pixels — tiny in a simulator window, and too
 small for a drone's or a robot's picture. The station is how lessons 12-19 are
@@ -80,7 +94,7 @@ view chooses the layout:
 | `layout` | The view gets | The OLED | Used by |
 |---|---|---|---|
 | `"oled"` (default) | the space under the OLED | large, top left | lesson 12 - the game *is* the OLED |
-| `"view"` | the whole left side, three quarters of the width | small (3×), above the console | lesson 13 - its 3D race matters more |
+| `"view"` | the whole left side, three quarters of the width | small (3×), above the console | lesson 13 - its 3D race matters more; project 20's shooting range (`views/l20_range.py`) |
 
 What `views/base.py` gives a view: `frame(name, fields, t)` for every
 checksum-verified frame; `text(line)` for every line that is not a frame
