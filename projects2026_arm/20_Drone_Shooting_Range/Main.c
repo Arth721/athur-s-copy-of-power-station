@@ -50,11 +50,11 @@
  *
  * THE STATION.  uv run tools/station/station.py, on the PC, connects to
  * Wokwi (rfc2217://localhost:4000) and is player 0's screen and keyboard.
- * With --host it also lets a 2nd laptop join (station.py --join there) and
- * passes that player's lines on, each starting "@1 " (app.h).
+ * With --host it also lets two more laptops join (join_game.bat there) and
+ * passes their lines on, each starting "@1 " or "@2 " (app.h).
  *
  * Build:     build.bat          (LIBS=retarget os uart proto i2c oled adc pad beep)
- * Simulate:  simulate.bat (VS Code + the Wokwi extension), then the station.
+ * Run:       host_game.bat (builds, VS Code + the Wokwi extension, the station).
  * Host:      host\run.bat       (tests app.c on the PC)
  */
 
@@ -539,7 +539,7 @@ int main(void)
     boot("  watchdog : IWDG %u ms%s, fed by health every %u ms if all %u tasks beat\n",
            WDOG_TIMEOUT_MS, w == 0 ? "" : " (update flags stuck)", HEALTH_MS, (unsigned)T_WATCHED);
     boot("  station  : uv run tools/station/station.py [--host] - the city in 3D; type help there\n");
-    boot("  you      : player 0 (the host), flying for YANDEX.  bots 2 + start: a match\n");
+    boot("  you      : player 0 (the host), flying for YANDEX.  start: a match (2-3 players); test: alone\n");
     beep(660, 60, 0);
 
     os_task_create("input",   task_input,   0, stk_input,  W_INPUT,  PRIO_INPUT);

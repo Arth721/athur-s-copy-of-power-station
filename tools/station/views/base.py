@@ -72,7 +72,7 @@ class View:
 
     def close(self):
         """The view is going away (another view, or the window closed): stop
-        anything it started, e.g. music."""
+        anything it started (timers, sounds, files)."""
 
     def fnt(self, size, bold=False):
         """A font that grows with the picture, so a projector can read it:

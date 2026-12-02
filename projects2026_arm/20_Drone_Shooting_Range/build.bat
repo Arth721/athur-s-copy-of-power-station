@@ -4,7 +4,7 @@ REM  20_Drone_Shooting_Range - build: POWER STATION WARS, on the board
 REM
 REM  The board runs the whole match: app.c is the lobby and #includes
 REM  arena\arena.c, the rules (the city, the drones, the bots).  Then
-REM  simulate.bat starts it in the Wokwi VS Code extension, and from the
+REM  host_game.bat starts it in the Wokwi VS Code extension, and from the
 REM  repository root:   uv run tools/station/station.py --host   (README.md)
 REM
 REM  Every *.c in this folder is compiled: Main.c and shell.c (the template),

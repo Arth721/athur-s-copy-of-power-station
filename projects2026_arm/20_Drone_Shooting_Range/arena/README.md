@@ -1,7 +1,7 @@
 # 20 - Power Station Wars (multiplayer)
 
 > **The board runs this now (2026-11-29).** `../app.c` `#include`s `arena.c`,
-> so the STM32C031 in Wokwi plays the match, with `build.bat`, `simulate.bat`
+> so the STM32C031 in Wokwi plays the match, with `build.bat`, `host_game.bat`
 > and `station.py --host` (a second laptop joins with `--join`). See
 > [../README.md](../README.md). `arena.c` was resized for the board: 24
 > bullets, 12 events a cycle, the city as 49 five-byte blocks, packed drones,
@@ -148,42 +148,39 @@ it was. Reconnect with the **same `--name`** to take it back.
 
 ## The picture: graphics and frame rate
 
-The top bar of the picture has three sets of buttons: GRAPHICS, FPS and
-MUSIC. Click to change; the choice is remembered on that PC (in
-`~/.power_station_wars.json`).
+The top bar of the picture has one set of buttons, GRAPHICS. Click to
+change; the choice is remembered on that PC (in `~/.power_station_wars.json`).
+Every level was made plainer on 2026-12-02 (the old LOW is now MEDIUM):
 
 | GRAPHICS | What it draws |
 |---|---|
-| **AUTO** (the first time on a PC) | picks the level itself: it starts at LOW, drops (as far as a plainer level than LOW) when the frame rate stays under 80 % of the FPS cap for 2 s, and climbs when it holds the cap with time to spare. The button shows the level it chose. Best for a PC you do not know, weak or strong |
-| **LOW** | the city as the first version drew it: lit floors, a skyline, cars, trees, neon, the stations' emblems |
-| **MEDIUM** | glass towers, rooftop helipads, air conditioners and big screens showing the stations' logos; the towers' LED strips, decks and spinning holo-logos; stars and the moon; lamp light on the streets; upgraded drones' detail and navigation lights; smoke from damaged drones; music notes for the dance |
-| **HIGH** | all that, and searchlights from every station, electric arcs at the cores, clouds, a second skyline, wet-street reflections and headlight beams, light halos, more cars, longer tracers, bigger explosions |
+| **AUTO** (the first time on a PC) | picks the level itself: it starts at LOW, drops (as far as a plainer level than LOW) when the frame rate stays under 24 a second for 2 s, and climbs when it stays over 48 with time to spare. The button shows the level it chose |
+| **LOW** | plain buildings (no lit floors or outlines; far ones as one flat shape from 40 m), the plazas and the stations; no sidewalks, lane lines, lamps, skyline, cars, trees, neon or power lines; nearer fog, fewer particles |
+| **MEDIUM** | what LOW used to be: lit floors, a skyline, a few cars, trees, neon, power lines |
+| **HIGH** | glass towers, rooftop helipads, air conditioners and big screens; the towers' LED strips and decks; stars and the moon; lamp light on the streets; upgraded drones' detail and navigation lights; smoke from damaged drones; notes for the dance |
 
-**FPS**: 15, 30 (the default) or 45 frames a second at most; AUTO aims at it.
-On the command line: `--quality auto|low|medium|high|lowest`,
-`--fps 15|30|45` and `--music off|low|high`.
+There is **no frame cap**: the picture is redrawn as soon as the last frame is
+done, so it runs as fast as the PC can (and keeps one CPU core busy). The
+**power stations do not animate**: no pulsing core or LED strips, no blinking
+lights, no spinning ring or holo-logo, no sparks when hit or explosion when one
+falls - they look the same every frame, and the HP bar, the feed and the
+banners say what happened. **Drones are drawn twice the size** they were, and
+the board's hit radius for them doubled with them (`arena.c` `HIT_R` 1 -> 2 m;
+their clearance from walls `DR` 0.7 -> 1.2 m). There is no music.
 
-**MUSIC**: OFF, LOW (the default) or HIGH. Each station plays its own:
-
-| When | The tune |
-|---|---|
-| lobby | a calm night-city tune: pads, an arpeggio, a quiet beat, a melody in the second half (92 bpm, loops every 42 s) |
-| countdown and match | a driving one: four-on-the-floor drums, an octave bass, a fast arpeggio, a lead (132 bpm, loops every 29 s) |
-| game over, your station won (or you were watching) | a brass fanfare with timpani and a last chord (12 s), then the lobby tune |
-| game over, your station lost | a short falling line (6 s), then the lobby tune |
-
-There are no sound files: `tools/station/views/arena_music.py` writes the
-tunes as notes and synthesises them with numpy (about a second, the first
-time on a PC) into WAV files in the temp folder; Windows plays them in the
-background (`winsound`), so the music costs the picture nothing. macOS uses
-`afplay`, Linux `paplay` or `aplay`. Without numpy or a player the MUSIC
-buttons do not appear and the game is silent. To listen to one tune alone:
-`python tools/station/views/arena_music.py match high` (also `lobby`, `win`,
-`lose`). Several stations on one PC each play their own copy - set MUSIC OFF
-on all but one.
+**The link's stalls are hidden.** Wokwi stops the serial link both ways for
+~0.4 s every ~2.6 s. The picture no longer waits for the board: your own drone
+is flown on from the newest state the board sent, with your keys and the
+board's own flight model (walls included), and corrected gently when the board's
+next cycles come; the other drones and the bullets carry on at their speed;
+and the picture runs 50 ms behind the board's clock, not ~160 ms behind the
+newest cycle. See the project README, "R4 at the PC", for the measurements.
+On the command line: `--quality auto|low|medium|high|lowest`.
 
 The station draws with Tk's canvas, which has no GPU: every shape is an item
 Tk must create and paint, 25-70 µs each, and text the slowest. Measured on
+the old levels and a 30 cap (2026-11-25; the 2026-12-02 LOW draws under half
+the old LOW's items: 153 against ~350 in one test scene). Then, on
 the PC this was written on, in a fight: LOW about 25 frames a second, MEDIUM
 about 21, HIGH about 18 at a quiet moment; with other programs busy (the same
 plain test then painted half as fast) LOW gave about 17, and AUTO settled on
@@ -241,7 +238,6 @@ if the server it found has gone.
 | `server.py` | TCP server: the lobby, commands, admin, keys → drones, frames → everyone, the results table; answers `--join` on UDP |
 | `test_arena.py` | 129 checks: a test match on your own, the city, the lobby and 6 bots, every key, damage at each gun level, the tilted gun, respawn, the shield, places, mending, pickups, the dance, bots going for the player first and 3 drone hits before each station hit, four whole bot matches, the server over real TCP with three players, one player with 6 bots, the network going wrong (split frames, junk, floods, resets, silence, a full server, a peer that does not read), and `--join` finding it |
 | `../../../tools/station/views/l20_arena.py` | the 3D city view |
-| `../../../tools/station/views/arena_music.py` | the music: four tunes as notes, synthesised with numpy, played in the background |
 
 All the numbers are `#define`s at the top of `arena.h` (the rules) and
 `arena.c` (the gun, the drone, the bots).

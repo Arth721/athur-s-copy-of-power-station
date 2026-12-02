@@ -222,6 +222,10 @@ class Link:
                     data = sock.recv(65536) if ready else b""
                     if ready and not data:
                         raise ConnectionError("closed by the server")
+                    if 0 < len(data) < 64:
+                        # Wokwi sends ~1 byte a packet: 2 000+ wake-ups a second, each
+                        # taking the GIL from the drawing.  3 ms lets ~35 bytes gather.
+                        time.sleep(0.003)
                 else:
                     data = self.port.read(self.port.in_waiting or 1)
             except Exception as e:  # noqa: BLE001
@@ -387,7 +391,8 @@ class Relay:
             socks = [c["sock"] for c in self.clients]
             writers = [c["sock"] for c in self.clients if c["out"]]
         ins = [self.srv] + socks + ([self.udp] if self.udp else [])
-        r, w, _ = select.select(ins, writers, [], 0.02)
+        # 5 ms, not 20: a cycle the board sent while this waited went out up to 20 ms late
+        r, w, _ = select.select(ins, writers, [], 0.005)
         if self.srv in r:
             self._accept()
         if self.udp is not None and self.udp in r:
@@ -722,7 +727,8 @@ class Station:
                               f"station --host running?  The board still plays here, for player 1 only.")
             return
         self._say("info", f"--host: players 2 and 3 each run, on another PC on this network:")
-        self._say("info", f"    uv run tools/station/station.py --join --name <them>")
+        self._say("info", r"    projects2026_arm\20_Drone_Shooting_Range\join_game.bat <their name>")
+        self._say("info", f"    (or: uv run tools/station/station.py --join --name <their name>)")
         for a in lan_addresses() or ["<this PC's address>"]:
             self._say("info", f"    (or, if the network blocks finding it:  --join {a}:{port})")
         self._say("info", "Windows may ask to let Python through the firewall: allow it (private networks).")
@@ -781,7 +787,7 @@ class Station:
                 self._say("info", f"view error on ${name}: {e}")
             if self._show_frame(name):
                 self._say("frame", line)
-        self.root.after(15, self._poll)
+        self.root.after(5, self._poll)      # (15 ms before 2026-12-02: each cycle shown up to 15 ms later)
 
     def _show_frame(self, name):
         """A frame name arriving more than ~1/s is telemetry: hidden unless asked."""
@@ -805,7 +811,8 @@ class Station:
 
     # ---- drawing ---------------------------------------------------------
     def _fps(self):
-        """Frames a second to aim at: --fps, else the view's own (30 if it has none)."""
+        """Frames a second to aim at: --fps, else the view's own (30 if it has none).
+        0 means no cap: redraw as soon as the last frame is done (project 20)."""
         return self.args.fps or getattr(self.view, "fps", 30)
 
     def _redraw(self):
@@ -837,8 +844,10 @@ class Station:
             self.status.config(text=text)
         # The next frame is due one period after this one STARTED: waiting a whole
         # period after the draw finished made a 20 ms draw run at 19 fps, not 30.
+        # No cap (fps 0): 1 ms, so Tk still paints, reads keys and polls the link between frames.
         spent = (time.perf_counter() - t0) * 1000.0
-        self.root.after(max(1, int(1000.0 / self._fps() - spent)), self._redraw)
+        fps = self._fps()
+        self.root.after(max(1, int(1000.0 / fps - spent)) if fps > 0 else 1, self._redraw)
 
     # ---- the keyboard ----------------------------------------------------
     def _key_name(self, e):
@@ -927,7 +936,7 @@ class Station:
     def _close(self):
         self._release_all()                     # never leave the board with a key down
         if self.view is not None:
-            self.view.close()                   # e.g. the arena's music
+            self.view.close()                   # anything the view started
         self.link.write(make_frame("MIRROR,0") + "\r\n")
         _fine_timer(False)
         self.root.destroy()
@@ -960,12 +969,11 @@ def main():
     ap.add_argument("--host", nargs="?", const=GAME_PORT, type=int, metavar="PORT",
                     help="project 20 on the board: also let two more laptops join this board's game "
                          f"(it runs --join); TCP and UDP port {GAME_PORT}")
-    ap.add_argument("--fps", type=int, default=0, help="frames a second to aim at (default: the view's, often 30)")
+    ap.add_argument("--fps", type=int, default=0,
+                    help="frames a second to aim at (default: the view's, often 30; project 20 has no cap)")
     ap.add_argument("--quality", default=None, choices=("lowest", "low", "medium", "high", "auto", "0", "1", "2", "3"),
                     help="graphics, for views that have levels (project 20's city): low, medium or high "
                          "(also on the picture's top bar); lowest for a very old PC; auto picks by the frame rate")
-    ap.add_argument("--music", default=None, choices=("off", "low", "high"),
-                    help="project 20's music (also on the picture's top bar; remembered)")
     ap.add_argument("--scale", type=int, default=5, help="OLED pixels per board pixel (default 5)")
     ap.add_argument("--geometry", help="window size, e.g. 1400x860 (default: maximised)")
     ap.add_argument("--snapshot", help=argparse.SUPPRESS)       # docs: save a PNG after --after s, then quit

@@ -31,25 +31,23 @@ KEYS.  The view tells the station which keys it wants beyond the board's:
 W A S D, Q E, T and Enter (key_chars, key_names, key_hold below).
 
 GRAPHICS.  Three levels, chosen on the top bar (and remembered in
-~/.power_station_wars.json) together with the frame cap, 15 / 30 / 45:
-  LOW      the city as it was: lit floors, a skyline, cars, trees
-  MEDIUM   glass towers, rooftop helipads and screens, the stations' LED
-           strips, decks and spinning holo-logos, stars and the moon, lamp
-           light on the streets, upgraded drones' detail, smoke, music notes
-  HIGH     searchlights, electric arcs at the cores, clouds, a second
-           skyline, wet-street reflections, light halos, more cars, longer
-           tracers, bigger explosions
-`--quality lowest` is plainer still, for a very old PC.  A Tk canvas has no
+~/.power_station_wars.json); lowered 2026-12-02 for slow laptops:
+  LOW      plain buildings (no lit floors), no sidewalks, lane lines, lamps,
+           skyline, cars or trees; nearer fog, fewer particles
+  MEDIUM   what LOW used to be: lit floors, a skyline, a few cars, trees
+  HIGH     glass towers, rooftop helipads and screens, the stations' LED
+           strips and decks, stars and the moon, lamp light on the streets
+`--quality lowest` is plainer still, for a very old PC.  The power stations
+do not animate (no pulsing, blinking, spinning or sparks): they are drawn
+the same every frame.  There is no frame cap: the picture is redrawn as
+fast as the PC can.  A Tk canvas has no
 GPU: every polygon is a Tcl call.  So only the 3D picture is redrawn every
 frame (tag "s"); the panels ("p") about 7 times a second, the lobby and the
 table ("o") 3 times, the map's buildings and the key list ("m") only when
 the window changes size.  Items go through straight tk.call()s (_Layer).
 
-MUSIC (arena_music.py, made from numbers on first use, played by the system in
-the background): a night-city tune in the lobby, a driving one from the
-countdown to the end, a fanfare for the winners (and anyone watching) or a
-short falling line for the others, then the lobby tune again.  MUSIC
-OFF / LOW / HIGH on the top bar (remembered), or --music.
+Drones are drawn twice the size they were (DRONE_K), and the board's hit
+radius for them doubled with it (arena.c HIT_R 2 m).
 """
 
 import json
@@ -60,7 +58,6 @@ import time
 import tkinter.font as tkfont
 from collections import deque
 
-from . import arena_music
 from . import scene3d as s3
 from .base import BG, DIM, FG, GRID, View, num
 
@@ -74,7 +71,8 @@ LIM = 128.0                       # the city's edge, every side (arena.h AR_LIM)
 BLOCK_PITCH, BLOCK_HALF = 34.0, 12.0
 STREETS = (-85.0, -51.0, -17.0, 17.0, 51.0, 85.0)
 BUL_RANGE = 44.0
-HIT_R = 1.0
+HIT_R = 2.0                       # arena.c HIT_R: a bullet this close hits a drone (was 1.0)
+DRONE_K = 2.0                     # drones drawn this many times their old size, to match
 G = 9.81
 MAG = 8
 COOL_CS = 45
@@ -84,8 +82,28 @@ BOTS_PER_TEAM = 2
 TOWERS = {0: (0.0, 92.0), 1: (-79.674, -46.0), 2: (79.674, -46.0)}   # until the server's $TWP
 PICKS = {0: (0, (0.0, 0.0, 12.0)), 1: (1, (0.0, 0.0, 18.0)), 2: (0, (0.0, 0.0, 24.0))}   # until $PKP
 SETTINGS = os.path.join(os.path.expanduser("~"), ".power_station_wars.json")
-FPS_CHOICES = (15, 30, 45)
-MUSIC_LEVELS = ("off", "low", "high")
+AUTO_FPS = 30                     # AUTO graphics steps down below 80 % of this, up above 160 %
+
+# ---- hiding the link's delay (2026-12-02) ----------------------------------------
+# Wokwi stops the serial link, both ways, for ~0.4 s every ~2.6 s (measured: the board
+# took keys sent then only when it came back).  The view does not wait for the board:
+#  - your drone is predicted from your own keys with the board's flight model (arena.c
+#    fly(), collide()), from the newest state the board sent, and corrected gently;
+#  - the others and the bullets are carried on past the newest cycle (dead reckoning);
+#  - the picture shows the board's clock as it is now (mapped from the least-delayed
+#    cycle), LAG_MS behind, not ~1.3 cycles behind.
+LAG_MS = 50.0                     # the others: this far behind the board's clock now
+EXTRAP_MS = 900.0                 # carry things on this far past the newest cycle, at most
+PRED_MAX_S = 1.0                  # your drone: predicted at most this far past the newest state
+PRED_DT = 0.01                    # its step, s (the board's app task: 20 ms)
+KEY_DELAY_S = 0.03                # a key, from this PC to the board (measured 25-50 ms)
+STALL_S = 0.22                    # no cycle this long: the link had stopped
+SMOOTH_S = 0.12                   # corrections fade over about this long
+A_MAX, TAU_TILT, DRAG_K = 9.0, 0.12, 0.6          # arena.c: m/s^2 at full tilt, s, 1/s
+YAW_RATE, PITCH_RATE = 341 * 360 / 1024, 171 * 360 / 1024   # deg/s
+TURN_RAMP, VZ_MAX, DR_M = 0.5, 4.0, 1.2           # s, m/s, m (arena.c DR)
+PITCH_MIN, PITCH_MAX = -64 * 360 / 1024, 100 * 360 / 1024   # the gun, deg
+HELD_KEYS = ("w", "a", "s", "d", "UP", "DOWN", "LEFT", "RIGHT")
 
 SKY = ("#050816", "#0b1430", "#17204a", "#2c2a5c", "#55366a", "#9a4d64", "#d97c58")
 FOG = "#3a3560"
@@ -114,19 +132,23 @@ NUDGE = {"w": (-0.05, 0.0), "e": (0.05, 0.0), "s": (0.0, -0.05), "n": (0.0, 0.05
 
 # What each graphics level draws.  far: buildings beyond this (m) are not drawn;
 # win / win_near: lit floors within this distance / separate windows within this.
-_BASE = dict(sky=8, skyline=True, blocks=True, lanes=True, lamps=True, win=40, win_near=0, lattice=4, far=145,
-             cars=8, trees=True, extras=True, shadows=True, glow=True, labels=70, props=True, modern=False,
-             stars=0, moon=False, clouds=0, beams=False, arcs=False, reflect=False, billboards=False, rotor=False,
-             smoke=False, bloom=False, notes=False, skyline2=False, parts=0.7, trail=2.2)
+# solid: buildings beyond this (m) are one flat silhouette; edges: outlines on near walls.
+# 2026-12-02 every level was lowered (the maintainer: less detail, even on LOW):
+# MEDIUM is the old LOW, HIGH a trimmed old MEDIUM; the old HIGH's extras are gone.
+_BASE = dict(sky=8, skyline=True, blocks=True, lanes=True, lamps=True, win=35, win_near=0, lattice=4, far=140,
+             solid=60, edges=True, cars=4, trees=True, extras=True, shadows=True, glow=True, labels=70, props=True,
+             modern=False, stars=0, moon=False, clouds=0, beams=False, arcs=False, reflect=False, billboards=False,
+             rotor=False, smoke=False, bloom=False, notes=False, skyline2=False, parts=0.6, trail=2.2)
 QUALITY = (
-    dict(_BASE, name="lowest", sky=3, skyline=False, blocks=False, lanes=False, lamps=False, win=0, lattice=0,
-         far=120, cars=0, trees=False, extras=False, shadows=False, glow=False, labels=90, props=False, parts=0.5),
-    dict(_BASE, name="low"),
-    dict(_BASE, name="medium", sky=10, win=70, win_near=30, lattice=5, far=200, cars=16, modern=True, stars=20,
-         moon=True, billboards=True, rotor=True, smoke=True, notes=True, parts=1.0, trail=2.8, labels=100),
-    dict(_BASE, name="high", sky=12, win=90, win_near=45, lattice=6, far=250, cars=28, modern=True, stars=45,
-         moon=True, clouds=7, beams=True, arcs=True, reflect=True, billboards=True, rotor=True, smoke=True,
-         bloom=True, notes=True, skyline2=True, parts=1.4, trail=3.8, labels=130),
+    dict(_BASE, name="lowest", sky=2, skyline=False, blocks=False, lanes=False, lamps=False, win=0, lattice=0,
+         far=100, solid=35, edges=False, cars=0, trees=False, extras=False, shadows=False, glow=False, labels=70,
+         props=False, parts=0.3, trail=1.6),
+    dict(_BASE, name="low", sky=3, skyline=False, blocks=False, lanes=False, lamps=False, win=0, lattice=2,
+         far=120, solid=40, edges=False, cars=0, trees=False, extras=False, shadows=True, glow=False, labels=80,
+         props=False, parts=0.4, trail=2.0),
+    dict(_BASE, name="medium"),
+    dict(_BASE, name="high", sky=10, win=60, win_near=25, lattice=5, far=180, cars=10, modern=True, stars=20,
+         moon=True, billboards=True, rotor=True, smoke=True, notes=True, parts=0.8, trail=2.6, labels=100),
 )
 Q_NAMES = {"lowest": 0, "low": 1, "medium": 2, "high": 3, "0": 0, "1": 1, "2": 2, "3": 3}
 
@@ -230,7 +252,7 @@ class Arena(View):
               "PKP")
     help = "W A S D fly, arrows aim, Enter fire, 1-5 / Q E altitude, T dance; console: help"
     layout = "view"
-    fps = 30                              # station.py paces its redraws to this (the FPS buttons set it)
+    fps = 0                               # no cap: station.py redraws as fast as the PC can (2026-12-02)
     # the keys this game wants beyond the board's (station.py reads these)
     key_chars = "wasdqet12345?"
     key_names = {"Return": "ENTER", "KP_Enter": "ENTER"}
@@ -278,19 +300,25 @@ class Arena(View):
         self.buttons = []                 # (x0, y0, x1, y1, action): the top bar's settings
         self.fog_far = 200.0
         self.proto_bad = -99.0            # when a $DRN frame last had the wrong number of fields
-        # graphics and frame cap: --quality / --fps, else what this PC chose last time
+        # hiding the link's delay (see LAG_MS): the board's clock, your keys, corrections
+        self.off_hist = deque()           # (arrival s, arrival ms - board ms) over the last 10 s
+        self.off = None                   # wall ms - board ms, for the least-delayed cycle
+        self.last_arrival = None
+        self.stalls = 0
+        self.keylog = deque()             # [effective s, sent s, key, down]
+        self.prev_held = {}
+        self.err = {}                     # slot -> [dx, dy, dz, dhdg] still to fade
+        self.shown = {}                   # slot -> (x, y, z, hdg) as last drawn
+        self.gen = self.shown_gen = 0     # cycles committed / as of the last drawing
+        self.pred_on = True
+        # graphics: --quality, else what this PC chose last time.  No frame cap (--fps is ignored here).
         saved = _load_settings()
         args = getattr(station, "args", None)
         want = getattr(args, "quality", None) or str(saved.get("quality", "auto"))
         self.auto = want not in Q_NAMES               # AUTO, the first time on a PC
         self.q = Q_NAMES.get(want, 1)                 # (AUTO starts at LOW and climbs)
-        cli_fps = getattr(args, "fps", 0) or 0
-        self.fps = cli_fps or (saved.get("fps") if saved.get("fps") in FPS_CHOICES else 30)
         if args is not None:
-            args.fps = 0                  # from here on the view's own fps rules (the buttons change it)
-        want_m = getattr(args, "music", None) or saved.get("music", "low")
-        self.music_level = want_m if want_m in MUSIC_LEVELS else "low"
-        self.music = arena_music.Music()
+            args.fps = 0                  # the view's own fps (0: as fast as it can) rules
         self.q_t = 0.0
         self.fast_since = self.slow_since = None
         self.cap_until = [0.0] * 4
@@ -322,7 +350,7 @@ class Arena(View):
         self.cars = [(streets[i % len(streets)][0], streets[i % len(streets)][1], 1 if i % 2 else -1,
                       cr.uniform(7.0, 15.0), cr.uniform(0, 260), CAR_COLS[i % len(CAR_COLS)]) for i in range(28)]
 
-    # ---- settings: graphics and frame cap ------------------------------------------
+    # ---- settings: graphics ---------------------------------------------------------
     def _set_quality(self, q):
         if q == "auto":
             self.auto = True
@@ -334,37 +362,8 @@ class Arena(View):
         self.ema_ms = None
         self._remember()
 
-    def _set_fps(self, f):
-        self.fps = f
-        args = getattr(self.station, "args", None)
-        if args is not None:
-            args.fps = 0
-        self.ticks.clear()
-        self.slow_since = self.fast_since = None
-        self.panel_t = 0.0
-        self._remember()
-
-    def _set_music(self, level):
-        self.music_level = level
-        self.panel_t = 0.0
-        self._remember()
-
     def _remember(self):
-        _save_settings({"quality": "auto" if self.auto else QUALITY[self.q]["name"], "fps": self.fps,
-                        "music": self.music_level})
-
-    def _tune_for(self, a):
-        """Which tune this moment wants: the lobby's, the match's, or the end's."""
-        phase = a["phase"]
-        if phase in (COUNT, PLAY):
-            return "match"
-        if phase == OVER:
-            mine, win = self._my_team(), a["winner"]
-            return "lose" if mine is not None and mine != win else "win"
-        return "lobby"
-
-    def close(self):
-        self.music.stop()
+        _save_settings({"quality": "auto" if self.auto else QUALITY[self.q]["name"]})
 
     def _click(self, e):
         for x0, y0, x1, y1, act in self.buttons:
@@ -475,12 +474,37 @@ class Arena(View):
             self.last = None
             self.hist.clear()
             self.play_ms = None
+            self.off_hist.clear()
+            self.off = None
         if self.last is not None:          # the board sends a TWR only when a tower changed
             for team, tw in self.last.tw.items():
                 b.tw.setdefault(team, tw)
         if self.last is not None and b.ms > self.last.ms:
             gap = b.ms - self.last.ms
             self.gap_ms = gap if self.gap_ms is None else self.gap_ms * 0.9 + gap * 0.1
+            span = gap / 1000.0                 # each drone's velocity, from the two cycles
+            for slot, d in b.d.items():
+                o = self.last.d.get(slot)
+                if o is not None and o["alive"] and d["alive"] and abs(o["x"] - d["x"]) + abs(o["y"] - d["y"]) < 10:
+                    h = math.radians(d["hdg"])          # (the mean over the gap, moved on half a gap)
+                    ax = d["af"] * math.sin(h) + d["ar"] * math.cos(h)
+                    ay = d["af"] * math.cos(h) - d["ar"] * math.sin(h)
+                    d["vx"] = (d["x"] - o["x"]) / span + ax * span / 2
+                    d["vy"] = (d["y"] - o["y"]) / span + ay * span / 2
+                    d["vh"] = _wrap180(d["hdg"] - o["hdg"]) / span
+        # the board's clock against this PC's: the least-delayed cycle of the last 10 s
+        self.off_hist.append((t, t * 1000.0 - b.ms))
+        while t - self.off_hist[0][0] > 10.0:
+            self.off_hist.popleft()
+        self.off = min(s for _t, s in self.off_hist)
+        if self.last_arrival is not None and t - self.last_arrival > STALL_S:
+            # the link had stopped: keys sent meanwhile reached the board only now
+            self.stalls += 1
+            for e in self.keylog:              # (it stopped some time after the last cycle came)
+                if self.last_arrival + 0.05 < e[1] <= t:
+                    e[0] = t + KEY_DELAY_S
+        self.last_arrival = t
+        self.gen += 1
         self.hist.append(b)
         if self.last is not None and b.a["phase"] == PLAY:      # a station mended itself: +5
             for team, (act, hp, _pl) in b.tw.items():
@@ -531,15 +555,12 @@ class Arena(View):
                 self.banner = (f"SHOT DOWN by {self._name(b)} - your gun is back to level 1", ALARM, t + 2.0)
             elif b == self.me:
                 self.banner = (f"+1  {self._name(a)} shot down", GOOD, t + 1.5)
-        elif kind == "TOWER":
-            self._spark(pos, TEAM_COL[a % 3], t, n=10)
+        elif kind == "TOWER":                   # (no sparks: a station does not animate)
             if mine is not None and a == mine:
                 self.alarm_until = t + 1.2
             self._feed(t, [(self._name(b), TEAM_COL[self._team_of(b)]), ("  hit  ", FG),
                            (TEAMS[a % 3], TEAM_COL[a % 3]), (f"  ({val} HP)", DIM)])
-        elif kind == "FALL":
-            self._boom(pos, TEAM_COL[a % 3], t, big=True)
-            self._boom((pos[0], pos[1], pos[2] - 8), "#ff9e64", t + 0.2, big=True)
+        elif kind == "FALL":                    # (no explosion: the station just goes dark)
             self._feed(t, [(f"{TEAMS[a % 3]} HAS FALLEN", TEAM_COL[a % 3]), (f"  - {self._name(b)}", DIM)])
             if mine is not None and a == mine:
                 self.banner = ("YOUR STATION HAS FALLEN - you have lost", ALARM, t + 4.0)
@@ -600,32 +621,30 @@ class Arena(View):
 
     # ---- the state now ------------------------------------------------------
     def _state(self):
-        """The match as it was at self.play_ms, interpolated between the two
-        cycles around it.  play_ms runs a little behind the newest cycle (1.3
-        gaps), at the pace the cycles bring game time (slower when the board
-        is), and is steered gently.  The board's cycles come unevenly (in
-        Wokwi ~6-10 a second, in bursts), and drawing each one the moment it
-        came made the picture jerk: measured on such a stream, frozen frames
-        fell from 59 to 8 in 441 and jumps from 42 to 0."""
+        """The match as it is on the board now (LAG_MS behind its clock, mapped
+        through self.off), interpolated between the two cycles around that
+        moment, or carried on past the newest one (_carry) when the cycles are
+        late: in Wokwi the link stops for ~0.4 s every ~2.6 s, and the picture
+        used to stop with it.  Your own drone is then predicted (_predict).
+        Before 2026-12-02 the picture ran ~1.3 cycles (~160 ms) behind the
+        newest cycle and froze when none came."""
         L = self.last
         if L is None:
             return None
         now = time.monotonic()
         dt, self.t_play = max(0.0, min(0.25, now - self.t_play)), now
         hist = self.hist
-        rate = 1.0                      # game ms per wall ms: below 1 when the board runs slow
-        if len(hist) >= 4 and hist[-1].arrived - hist[0].arrived > 0.3:
-            rate = (hist[-1].ms - hist[0].ms) / ((hist[-1].arrived - hist[0].arrived) * 1000.0)
-            rate = max(0.2, min(1.5, rate))
-        lag = min(700.0, 1.3 * (self.gap_ms or 100.0) + 30.0)
-        target = L.ms + (now - L.arrived) * 1000.0 * rate - lag
+        if self.off is not None:
+            target = now * 1000.0 - self.off - LAG_MS
+        else:
+            target = L.ms + (now - L.arrived) * 1000.0 - LAG_MS
         if self.play_ms is None or abs(target - self.play_ms) > 1500.0:
             self.play_ms = target                                   # first cycle, or far off: jump
         else:
-            self.play_ms += dt * 1000.0 * rate
-            self.play_ms += (target - self.play_ms) * min(1.0, dt * 2.5)
-        self.play_ms = min(self.play_ms, float(L.ms))
-        P, k = None, 1.0
+            self.play_ms += dt * 1000.0
+            self.play_ms += (target - self.play_ms) * min(1.0, dt * 4.0)
+        self.play_ms = min(self.play_ms, L.ms + EXTRAP_MS)
+        P, k, ahead = None, 1.0, 0.0
         for i in range(len(hist) - 1, 0, -1):
             A, B = hist[i - 1], hist[i]
             if A.ms <= self.play_ms <= B.ms and B.ms > A.ms:
@@ -634,26 +653,221 @@ class Arena(View):
         else:
             if hist and self.play_ms < hist[0].ms:
                 L = hist[0]
+            elif self.play_ms > L.ms:                  # past the newest cycle: carry it all on
+                ahead = (self.play_ms - L.ms) / 1000.0
+                P = hist[-2] if len(hist) >= 2 and hist[-2].ms < L.ms else None
         drones = {}
         for slot, d in L.d.items():
-            o = P.d.get(slot) if P is not None else None
-            if o is not None and o["alive"] and d["alive"] and abs(o["x"] - d["x"]) + abs(o["y"] - d["y"]) < 10:
-                d = dict(d)
-                for key in ("x", "y", "z", "af", "ar", "pitch"):
-                    d[key] = o[key] + (d[key] - o[key]) * k
-                d["hdg"] = (o["hdg"] + _wrap180(d["hdg"] - o["hdg"]) * k) % 360.0
+            if ahead > 0.0:
+                d = self._carry(d, ahead)
+            else:
+                o = P.d.get(slot) if P is not None else None
+                if o is not None and o["alive"] and d["alive"] and abs(o["x"] - d["x"]) + abs(o["y"] - d["y"]) < 10:
+                    d = dict(d)
+                    for key in ("x", "y", "z", "af", "ar", "pitch"):
+                        d[key] = o[key] + (d[key] - o[key]) * k
+                    d["hdg"] = (o["hdg"] + _wrap180(d["hdg"] - o["hdg"]) * k) % 360.0
             drones[slot] = d
         bul = []
         for bid, (team, x, y, z, lvl) in L.bul.items():
             o = P.bul.get(bid) if P is not None else None
             if o is not None and o[0] == team:
                 d = s3.norm((x - o[1], y - o[2], z - o[3]))
-                x, y, z = o[1] + (x - o[1]) * k, o[2] + (y - o[2]) * k, o[3] + (z - o[3]) * k
+                if ahead > 0.0:                        # straight on at the speed it had
+                    span = (L.ms - P.ms) / 1000.0
+                    kk = min(ahead, 0.4) / span
+                    x, y, z = x + (x - o[1]) * kk, y + (y - o[2]) * kk, max(0.0, z + (z - o[3]) * kk)
+                else:
+                    x, y, z = o[1] + (x - o[1]) * k, o[2] + (y - o[2]) * k, o[3] + (z - o[3]) * k
             else:
                 d = (0.0, 1.0, 0.0)
             bul.append((team, (x, y, z), d, lvl))
         N = self.last                       # the panels: the newest numbers
+        me = N.d.get(self.me)
+        if self.pred_on and me is not None and self.off is not None:
+            drones[self.me] = self._predict(me, (N.ms + self.off) / 1000.0, now, N.a["phase"])
+        self._smooth(drones, dt)
         return N.a, N.tw, drones, bul, N.pik
+
+    # ---- carrying on, predicting, smoothing ------------------------------------------
+    def _carry(self, d, t):
+        """Drone d, t s past its cycle: on at its speed and its tilt's
+        acceleration, slowed by the board's drag, toward its band's height."""
+        if not d["alive"] or "vx" not in d:
+            return d
+        t = min(t, EXTRAP_MS / 1000.0)
+        d = dict(d)
+        g = (1.0 - math.exp(-DRAG_K * t)) / DRAG_K          # v0 e^-kt, integrated
+        h = math.radians(d["hdg"])
+        ax = d["af"] * math.sin(h) + d["ar"] * math.cos(h)
+        ay = d["af"] * math.cos(h) - d["ar"] * math.sin(h)
+        d["x"] = max(-LIM, min(LIM, d["x"] + d["vx"] * g + ax / DRAG_K * (t - g)))
+        d["y"] = max(-LIM, min(LIM, d["y"] + d["vy"] * g + ay / DRAG_K * (t - g)))
+        zt = BANDS[max(0, min(4, d["band"]))]
+        d["z"] += max(-VZ_MAX * t, min(VZ_MAX * t, (zt - d["z"]) * (1.0 - math.exp(-2.0 * t))))
+        d["hdg"] = (d["hdg"] + d["vh"] * min(t, 0.3)) % 360.0   # a turn: only a little way on
+        return d
+
+    def _keys_poll(self, now):
+        """Your key presses and releases, as the station sends them, with when
+        each should reach the board."""
+        held = getattr(self.station, "held", None)
+        if not isinstance(held, dict):
+            return
+        for k, t_press in held.items():
+            if k not in self.prev_held:
+                t_press = t_press if isinstance(t_press, float) and t_press <= now else now
+                self.keylog.append([t_press + KEY_DELAY_S, t_press, k, True])
+        for k in self.prev_held:
+            if k not in held:
+                self.keylog.append([now + KEY_DELAY_S, now, k, False])
+        self.prev_held = dict(held)
+        while self.keylog and now - self.keylog[0][1] > PRED_MAX_S + 3.0:
+            self.keylog.popleft()
+
+    def _key_down_at(self, k, t):
+        """Was key k down on the board at time t (as far as this PC knows)?"""
+        state = None
+        first = None
+        for e in self.keylog:
+            if e[2] != k:
+                continue
+            if first is None:
+                first = e
+            if e[0] <= t:
+                state = e[3]
+        if state is not None:
+            return state
+        if first is not None:
+            return not first[3]                 # before its first change in the log
+        return k in self.prev_held
+
+    def _predict(self, d, t_board, now, phase):
+        """Your drone now: the newest state the board sent (time t_board on
+        this PC's clock), flown on through your keys since, with the board's
+        own model (arena.c fly() and collide(), in floats).  Keys reach the
+        board KEY_DELAY_S after you press them, or when the link comes back."""
+        if not d["alive"] or phase == COUNT or d["flags"] & 8 or "vx" not in d:
+            return d
+        T = min(now - t_board, PRED_MAX_S)
+        if T <= 0.0:
+            return d
+        t = now - T
+        x, y, z, vx, vy = d["x"], d["y"], d["z"], d["vx"], d["vy"]
+        hdg, pitch, af, ar, band = d["hdg"], d["pitch"], d["af"], d["ar"], d["band"]
+        down = {k: self._key_down_at(k, t) for k in HELD_KEYS}
+        ev = sorted((e[0], e[2], e[3]) for e in self.keylog if t < e[0] <= now)
+        turn_s = 0.0
+        tr = int(down["RIGHT"]) - int(down["LEFT"])
+        if tr:                                  # held since: the ramp the board is on
+            pressed = max((e[0] for e in self.keylog if e[2] == ("RIGHT" if tr > 0 else "LEFT") and e[3]
+                           and e[0] <= t), default=t - TURN_RAMP)
+            turn_s = tr * min(TURN_RAMP, t - pressed)
+        boxes = [b for b in self.city.values()
+                 if b[0] - 30 < x < b[2] + 30 and b[1] - 30 < y < b[3] + 30]
+        legs = [(tp["x"], tp["y"], tp["body"] + DR_M, tp["top"]) for tp in self.tpos.values()
+                if abs(tp["x"] - x) < 40 and abs(tp["y"] - y) < 40]
+        i = 0
+        while t < now - 1e-6:
+            while i < len(ev) and ev[i][0] <= t:
+                _te, k, dn = ev[i]
+                i += 1
+                if k in down:
+                    down[k] = dn
+                elif dn and k in "12345":
+                    band = int(k) - 1
+                elif dn and k == "q":
+                    band = max(0, band - 1)
+                elif dn and k == "e":
+                    band = min(4, band + 1)
+            st = min(PRED_DT, now - t)
+            fwd = int(down["w"]) - int(down["s"])
+            right = int(down["d"]) - int(down["a"])
+            turn = int(down["RIGHT"]) - int(down["LEFT"])
+            aim = int(down["UP"]) - int(down["DOWN"])
+            if turn == 0 or (turn_s > 0) != (turn > 0):
+                turn_s = 0.0
+            if turn:
+                turn_s = turn * min(TURN_RAMP, abs(turn_s) + st)
+            pct = 0.3 + 0.7 * abs(turn_s) / TURN_RAMP
+            hdg = (hdg + turn * pct * YAW_RATE * st) % 360.0
+            pitch = max(PITCH_MIN, min(PITCH_MAX, pitch + aim * PITCH_RATE * st))
+            af += (fwd * A_MAX - af) * min(1.0, st / TAU_TILT)
+            ar += (right * A_MAX - ar) * min(1.0, st / TAU_TILT)
+            h = math.radians(hdg)
+            sn, cs = math.sin(h), math.cos(h)
+            vx += (af * sn + ar * cs) * st
+            vy += (af * cs - ar * sn) * st
+            vx -= vx * DRAG_K * st
+            vy -= vy * DRAG_K * st
+            vx, vy = max(-30.0, min(30.0, vx)), max(-30.0, min(30.0, vy))
+            ox, oy = x, y
+            x += vx * st
+            y += vy * st
+            z += max(-VZ_MAX, min(VZ_MAX, (BANDS[band] - z) * 2.0)) * st
+            for x0, y0, x1, y1, bh in boxes:                 # arena.c collide()
+                if z >= bh + DR_M:
+                    continue
+                if not (x0 - DR_M < x < x1 + DR_M and y0 - DR_M < y < y1 + DR_M):
+                    continue
+                was_x, was_y = x0 - DR_M < ox < x1 + DR_M, y0 - DR_M < oy < y1 + DR_M
+                if was_x and was_y:
+                    z = bh + DR_M
+                else:
+                    if not was_x:
+                        x, vx = ox, 0.0
+                    if not was_y:
+                        y, vy = oy, 0.0
+            for tx, ty, r, top in legs:
+                dx, dy = x - tx, y - ty
+                dd = math.hypot(dx, dy)
+                if z <= top and dd < r:
+                    if dd == 0.0:
+                        dx, dd = 1.0, 1.0
+                    x, y, vx, vy = tx + dx * r / dd, ty + dy * r / dd, 0.0, 0.0
+            x, y = max(-LIM, min(LIM, x)), max(-LIM, min(LIM, y))
+            t += st
+        return dict(d, x=x, y=y, z=z, vx=vx, vy=vy, hdg=hdg, pitch=pitch, af=af, ar=ar, band=band)
+
+    def _smooth(self, drones, dt):
+        """No jumps: when new cycles change where a drone is drawn, the
+        difference is kept and fades over SMOOTH_S (not for a respawn)."""
+        fresh = self.gen != self.shown_gen
+        self.shown_gen = self.gen
+        fade = math.exp(-dt / SMOOTH_S)
+        for slot in [s for s in self.err if s not in drones]:
+            del self.err[slot]
+        for slot, d in drones.items():
+            if not d["alive"]:
+                self.err.pop(slot, None)
+                self.shown.pop(slot, None)
+                continue
+            e = self.err.get(slot)
+            prev = self.shown.get(slot)
+            if fresh and prev is not None:
+                # where it would be now had nothing new come: last drawn, moved on
+                ex = prev[0] + d.get("vx", 0.0) * dt - d["x"]
+                ey = prev[1] + d.get("vy", 0.0) * dt - d["y"]
+                ez = prev[2] - d["z"]
+                eh = _wrap180(prev[3] - d["hdg"])
+                if abs(ex) + abs(ey) + abs(ez) < 8.0:
+                    e = [ex, ey, ez, eh]
+                else:
+                    e = None                            # a respawn: go there
+            if e is not None:
+                e = [v * fade for v in e]
+                if abs(e[0]) + abs(e[1]) + abs(e[2]) < 0.005 and abs(e[3]) < 0.1:
+                    e = None
+            if e is not None:
+                self.err[slot] = e
+                d = drones[slot] = dict(d)
+                d["x"] += e[0]
+                d["y"] += e[1]
+                d["z"] += e[2]
+                d["hdg"] = (d["hdg"] + e[3]) % 360.0
+            else:
+                self.err.pop(slot, None)
+            self.shown[slot] = (d["x"], d["y"], d["z"], d["hdg"])
 
     # ---- helpers -------------------------------------------------------------
     def _font(self, size, bold=False):
@@ -831,18 +1045,6 @@ class Arena(View):
                     L.oval(q[0] - cw, q[1] - ch, q[0] + cw, q[1] + ch, fill="#221d3f", outline="#3d3360")
                     L.oval(q[0] - cw * 0.55, q[1] - ch * 1.5, q[0] + cw * 0.35, q[1] + ch * 0.4, fill="#262145",
                            outline="")
-        if Q["beams"]:                                     # searchlights from the standing stations
-            for t, tp in self.tpos.items():
-                active, hp, _pl = tw.get(t, (1, 100, 0))
-                if not active or hp <= 0:
-                    continue
-                a = now * 0.33 + t * 2.1
-                top = (tp["x"], tp["y"], tp["top"])
-                far = (tp["x"] + 170 * math.cos(a), tp["y"] + 170 * math.sin(a), tp["top"] + 120)
-                px, py = -math.sin(a), math.cos(a)
-                self._poly3([(top[0] - px * 0.4, top[1] - py * 0.4, top[2]), (top[0] + px * 0.4, top[1] + py * 0.4, top[2]),
-                             (far[0] + px * 14, far[1] + py * 14, far[2]), (far[0] - px * 14, far[1] - py * 14, far[2])],
-                            _blend(TEAM_COL[t], SKY[1], 0.8))
         if Q["skyline"]:                                   # the city beyond the edge
             px, py = cam.pos[0], cam.pos[1]
             fwd_a = math.radians(cam.heading_deg)
@@ -905,11 +1107,11 @@ class Arena(View):
         if Q["shadows"]:
             for d in drones.values():
                 if d["alive"]:
-                    s = 0.5 + 0.15 * d.get("lvl", 1)
+                    s = (0.5 + 0.15 * d.get("lvl", 1)) * DRONE_K
                     self._poly3([(d["x"] - s, d["y"], 0.03), (d["x"], d["y"] - s, 0.03), (d["x"] + s, d["y"], 0.03),
                                  (d["x"], d["y"] + s, 0.03)], "#101217")
 
-    def _box(self, box, base, fk, roof=None):
+    def _box(self, box, base, fk, roof=None, edges=True):
         """An upright box (x0, y0, x1, y1, z0, z1): the walls the camera sees,
         and the roof if it is above it.  Returns the walls drawn."""
         cam, L = self.cam, self.L
@@ -925,7 +1127,7 @@ class Arena(View):
         elif py > y1:
             faces.append(((x1, y1), (x0, y1), "n"))
         drawn = []
-        edge = fk < 0.3                                   # an outline only close up: each costs a paint
+        edge = edges and fk < 0.3                         # an outline only close up: each costs a paint
         for (ax, ay), (bx, by), side in faces:
             col = _blend(_blend("#000000", base, SHADE[side]), FOG, fk)
             flat = cam.poly([(ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1)])
@@ -973,7 +1175,7 @@ class Arena(View):
         x0, y0, x1, y1, h = b["box"]
         fk = self._fogk(dist)
         glass = b["glass"] and Q["modern"]
-        if dist > max(Q["win"], 60.0) and not b["neon"]:
+        if dist > max(Q["win"], Q["solid"]) and not (b["neon"] and Q["extras"]):
             base = b["col"] if glass else BLD_COLS[b["i"] % 7]
             if self._silhouette((x0, y0, x1, y1, 0.0, h), _blend(_blend("#000000", base, 0.62), FOG, fk)):
                 if Q["billboards"] and b["board"] and dist < 170:
@@ -982,7 +1184,7 @@ class Arena(View):
                     self._dot3(((x0 + x1) / 2, (y0 + y1) / 2, h + 4), 0.25, ALARM, 1.5, 5.0)
                 return
         walls = self._box((x0, y0, x1, y1, 0.0, h), b["col"] if glass or not b["glass"] else BLD_COLS[b["i"] % 7], fk,
-                          "#3a3f4a" if b["glass"] else None)
+                          "#3a3f4a" if b["glass"] else None, Q["edges"])
         if walls and glass and dist < Q["win"]:           # a glass tower: mullions and floor lines
             mc = _blend("#9fd8ff", FOG, fk * 0.8 + 0.25)
             fc = _blend("#6fb6d8", FOG, fk * 0.8 + 0.35)
@@ -1086,7 +1288,9 @@ class Arena(View):
     def _substation(self, t, kind, box, dist, Q):
         fk = self._fogk(dist)
         if kind == "house":
-            walls = self._box(box, "#3b4150", fk)
+            walls = self._box(box, "#3b4150", fk, edges=Q["edges"])
+            if not Q["props"]:                             # LOW: the house alone, no band
+                return
             col = _blend(TEAM_COL[t], FOG, fk)
             z1 = box[5]
             for (ax, ay), (bx, by), side, _c in walls:     # a band in the station's colour
@@ -1120,9 +1324,9 @@ class Arena(View):
         corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
         for sx, sy in corners:                              # the legs
             self._line3((x + sx * 3.4, y + sy * 3.4, 0), (x + sx * 1.5, y + sy * 1.5, z0), steel, lw + 1)
+        # 2026-12-02: a station does not animate - nothing here depends on the time
         if Q["modern"] and not fallen and active:           # LED strips up the legs
-            pulse = 0.5 + 0.5 * math.sin(now * 3.0 + t)
-            led = _blend(_blend(col, "#ffffff", 0.2 * pulse), FOG, fk)
+            led = _blend(_blend(col, "#ffffff", 0.1), FOG, fk)
             for sx, sy in corners:
                 self._line3((x + sx * 3.1, y + sy * 3.1, 0.5), (x + sx * 1.3, y + sy * 1.3, z0 - 0.5), led, max(1, lw - 1))
         nlev = Q["lattice"] if dist < 90 else min(Q["lattice"], 2)
@@ -1145,7 +1349,7 @@ class Arena(View):
                 for s in (-1, 1):
                     tip = (x + px * s * 5.5, y + py * s * 5.5, z)
                     self._line3(tip, (tip[0], tip[1], z - 1.2), "#cfd8dc", max(1, lw - 1))
-                    if z == 20.0 and int(now * 1.6 + t + s) % 2:
+                    if z == 20.0:                           # warning lights, steady
                         self._dot3((x + px * s * 5.8, y + py * s * 5.8, z + 0.3), 0.2, ALARM, 1.5, 4.0)
         if Q["modern"] and not fallen:                      # a deck round the bottom of the core
             ring = [(x + 4.4 * math.cos(a), y + 4.4 * math.sin(a), z0 - 0.6) for a in [i * math.pi / 6 for i in range(12)]]
@@ -1154,10 +1358,9 @@ class Arena(View):
         r = 1.8
         if fallen:
             core = "#26272b"
-            edge = "#ff7043" if int(now * 6) % 2 else "#5d4037"
+            edge = "#ff7043"
         else:
-            pulse = 0.75 + 0.25 * math.sin(now * 4.0 + t)
-            core = _blend(TEAM_DEEP[t], col, (0.35 + 0.65 * hp / 100.0) * pulse) if active else "#3a414b"
+            core = _blend(TEAM_DEEP[t], col, (0.35 + 0.65 * hp / 100.0) * 0.85) if active else "#3a414b"
             edge = _blend(col, "#ffffff", 0.35) if active else "#6b7480"
         cx, cy, cz = cam.pos
         sides = []
@@ -1175,32 +1378,18 @@ class Arena(View):
             self._poly3([(x - r, y - r, z1), (x + r, y - r, z1), (x + r, y + r, z1), (x - r, y + r, z1)], core, edge, 2)
         mid = (x, y, (z0 + z1) / 2)
         q = cam.project(mid)
-        if q and active and not fallen and Q["glow"]:       # the glow and the energy ring
-            for rr, wd in ((5.5, 1), (4.2, 2)) + (((7.5, 1),) if Q["bloom"] else ()):
+        if q and active and not fallen and Q["glow"]:       # the glow and the energy ring, still
+            for rr, wd in ((5.5, 1), (4.2, 2)):
                 rad = cam.f * rr / q[2]
                 L.oval(q[0] - rad, q[1] - rad, q[0] + rad, q[1] + rad,
                        outline=_blend(col, FOG, 0.45 if rr > 5 else 0.15), width=wd)
-            spin = now * 1.5 + t
             nring = 8 if Q["extras"] else 4
             ring_col = _blend(col, "#ffffff", 0.4)
             for i in range(nring):
-                a = spin + i * 2 * math.pi / nring
+                a = t + i * 2 * math.pi / nring
                 b = a + math.pi / nring
                 self._line3((x + 3.6 * math.cos(a), y + 3.6 * math.sin(a), mid[2]),
                             (x + 3.6 * math.cos(b), y + 3.6 * math.sin(b), mid[2]), ring_col, 2)
-        if Q["arcs"] and active and not fallen and dist < 160 and self.rnd.random() < 0.6:
-            for s in (-1, 1):                               # electricity jumping to the core
-                a = (x + px * s * 5.5, y + py * s * 5.5, 20.0)
-                b = (x + px * s * 1.8, y + py * s * 1.8, z0 + 0.5)
-                pts = [a]
-                for k in range(1, 6):
-                    u = k / 6.0
-                    pts.append((a[0] + (b[0] - a[0]) * u + self.rnd.uniform(-0.6, 0.6),
-                                a[1] + (b[1] - a[1]) * u + self.rnd.uniform(-0.6, 0.6),
-                                a[2] + (b[2] - a[2]) * u + self.rnd.uniform(-0.5, 0.5)))
-                pts.append(b)
-                for run in cam.polyline(pts):
-                    L.line(run, "#bfe8ff", 2)
         qe = cam.project((x, y, z0 - 4.0))                  # the logo, a sign just under the core
         if qe:
             rr = min(60.0, cam.f * 2.3 / qe[2])
@@ -1209,32 +1398,20 @@ class Arena(View):
                 fw = ("Arial", -max(8, int(rr * 0.55)), "bold")
                 if t < 2:
                     L.text(qe[0], qe[1] + rr * 1.45, ("Yandex", "beeline")[t], "#ffffff", fw)
-        if not fallen:                                       # the spire and its light
+        if not fallen:                                       # the spire and its light, steady
             self._line3((x, y, z1), (x, y, top), steel, lw)
             qt = cam.project((x, y, top))
-            if qt and int(now * 2 + t) % 2:
+            if qt:
                 rad = max(2.0, min(9.0, cam.f * 0.4 / qt[2]))
-                if Q["bloom"]:
-                    L.oval(qt[0] - rad * 2.5, qt[1] - rad * 2.5, qt[0] + rad * 2.5, qt[1] + rad * 2.5, outline="#6b1d24",
-                           width=2)
                 L.oval(qt[0] - rad, qt[1] - rad, qt[0] + rad, qt[1] + rad, fill=ALARM)
-            if Q["modern"] and active:                       # the spinning holo-logo over the top
+            if Q["modern"] and active:                       # the holo-logo over the top, facing you
                 qh = cam.project((x, y, top + 6.0))
                 if qh:
                     rr = min(80.0, cam.f * 3.0 / qh[2])
-                    sx = math.cos(now * 1.4 + t * 2.0)
-                    self._emblem(L, t, qh[0], qh[1], rr, sx=sx)
+                    self._emblem(L, t, qh[0], qh[1], rr)
                     if Q["glow"]:
                         L.oval(qh[0] - rr * 1.15, qh[1] - rr * 0.25 + rr * 1.3, qh[0] + rr * 1.15,
                                qh[1] + rr * 0.25 + rr * 1.3, outline=_blend(col, FOG, 0.3), width=2)
-        elif Q["extras"]:                                    # smoke from the wreck
-            for k in range(5 if Q["parts"] < 1.5 else 9):
-                age = (now * 0.7 + k / 5.0) % 1.0
-                qs = cam.project((x + math.sin(k * 2.1) * 1.5, y, z0 + age * 14))
-                if qs:
-                    rad = cam.f * (1.0 + age * 3.0) / qs[2]
-                    L.oval(qs[0] - rad, qs[1] - rad, qs[0] + rad, qs[1] + rad, outline=_blend("#5a5a5a", FOG, age),
-                           width=2)
         ql = cam.project((x, y, top + (12.0 if Q["modern"] else 3.5)))   # the label: name, HP bar
         if ql and ql[2] < 300:
             fl = self._font(11 if ql[2] > 70 else 13, bold=True)
@@ -1244,11 +1421,11 @@ class Arena(View):
                 bw, bh = max(60.0, min(200.0, cam.f * 9 / ql[2])), max(5.0, fl[1] * 0.55)
                 L.rect(ql[0] - bw / 2, ql[1], ql[0] + bw / 2, ql[1] + bh, fill="#1b1e24", outline="#000000")
                 L.rect(ql[0] - bw / 2, ql[1], ql[0] - bw / 2 + bw * max(0, hp) / 100.0, ql[1] + bh, fill=col)
-            for m in self.marks:                             # "+5": it mended itself
+            for m in self.marks:                             # "+5": it mended itself (shown, not floated)
                 if m["team"] == t:
                     age = now - m["t0"]
                     if 0 <= age < 1.2:
-                        L.text(ql[0] + bw / 2 + 18 if active else ql[0], ql[1] - age * 22, m["txt"], HEAL_COL,
+                        L.text(ql[0] + bw / 2 + 18 if active else ql[0], ql[1], m["txt"], HEAL_COL,
                                self._font(12, bold=True))
 
     def _car(self, car, now, dist, Q):
@@ -1384,7 +1561,7 @@ class Arena(View):
         if px_arm < 3.5 or self.q == 0:                     # far, or the lowest detail: a dot
             q = cam.project(pos)
             if q:
-                r = max(3.0, min(9.0, px_arm * 1.4)) + (lvl - 1)
+                r = max(4.0, min(14.0, px_arm * 1.4)) + (lvl - 1)
                 L.oval(q[0] - r, q[1] - r, q[0] + r, q[1] + r, fill=accent, outline=GOLD if lvl > 1 else "#000000")
             return
         R = s3.attitude(roll, pitch, yaw)
@@ -1517,7 +1694,7 @@ class Arena(View):
         col = TEAM_COL[d["team"] % 3]
         mine = d["slot"] == self.me
         lvl = max(1, min(3, d.get("lvl", 1)))
-        size = 1.15 + 0.12 * (lvl - 1)
+        size = (1.15 + 0.12 * (lvl - 1)) * DRONE_K
         if d["flags"] & 8:
             self._dancer(d, pos, size, col, Q, now)
         else:
@@ -1529,18 +1706,18 @@ class Arena(View):
         if not q:
             return
         if d["flags"] & 4:                                   # the spawn shield
-            r = min(200.0, cam.f * 1.1 / q[2])
+            r = min(300.0, cam.f * 1.1 * DRONE_K / q[2])
             L.oval(q[0] - r, q[1] - r, q[0] + r, q[1] + r, outline=SHIELD, width=2)
         if mine or q[2] > Q["labels"]:
             return
         if me is not None and d["team"] != self._my_team() and self._in_line(me, pos):   # in your line of fire
-            s = max(9.0, min(80.0, cam.f * 0.8 / q[2]))
+            s = max(12.0, min(120.0, cam.f * 0.8 * DRONE_K / q[2]))
             k = s * 0.45
             for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 cx, cy = q[0] + dx * s, q[1] + dy * s
                 L.line((cx - dx * k, cy, cx, cy, cx, cy - dy * k), GOOD, 2)
         fl = self._font(9, bold=True)
-        ty = q[1] - max(14.0, min(80.0, cam.f * 0.9 / q[2]))
+        ty = q[1] - max(18.0, min(120.0, cam.f * 0.9 * DRONE_K / q[2]))
         L.text(q[0], ty - fl[1] * 1.6, self._name(d["slot"]) + ("  ★" * (lvl - 1)), col, fl)
         bw = max(30.0, min(90.0, cam.f * 1.6 / q[2]))
         L.rect(q[0] - bw / 2, ty - 4, q[0] + bw / 2, ty + 1, fill="#111111")
@@ -1627,7 +1804,8 @@ class Arena(View):
             self.cam_hdg = (self.cam_hdg + _wrap180(hd - self.cam_hdg) * (1.0 - math.exp(-dt * 5.0))) % 360.0
             ch = math.radians(self.cam_hdg)
             aim = me.get("pitch", 0.0)
-            target = (me["x"] - 7.5 * math.sin(ch), me["y"] - 7.5 * math.cos(ch), me["z"] + 3.0 - aim * 0.04)
+            # (10 m behind, 3.8 up: the drone is drawn twice the size it was - 7.5 and 3.0 before)
+            target = (me["x"] - 10.0 * math.sin(ch), me["y"] - 10.0 * math.cos(ch), me["z"] + 3.8 - aim * 0.04)
             pitch = max(-14.0, min(32.0, 13.0 - aim * 0.6))      # the camera looks where the gun points
         elif me is not None and not me["alive"] and not out and self.cam_pos is not None:
             target, pitch = self.cam_pos, cam.pitch_deg          # shot down: hold the view a moment
@@ -1694,7 +1872,7 @@ class Arena(View):
             if self._visible(pos, 3.0):
                 items.append((math.dist(pos, cp) - 0.5, 2, 12, (k, kind, pos)))
         for d in drones.values():
-            if d["alive"] and self._visible((d["x"], d["y"], d["z"]), 2.0):
+            if d["alive"] and self._visible((d["x"], d["y"], d["z"]), 2.0 * DRONE_K):
                 items.append((math.dist((d["x"], d["y"], d["z"]), cp), 2, 5, d))
         for team, p, dv, lvl in bl:
             items.append((math.dist(p, cp), 3, 6, (team, p, dv, lvl)))
@@ -2070,15 +2248,13 @@ class Arena(View):
         return x + w + font[1] * 0.5
 
     def _settings_bar(self, L, fb):
-        """GRAPHICS low / medium / high and FPS 15 / 30 / 45, right-aligned on the top bar."""
+        """GRAPHICS auto / low / medium / high, right-aligned on the top bar (no frame cap to pick)."""
         f = self._font(10, bold=True)
         fs = self._font(10)
         y = 8 + (fb[1] * 2.1 - f[1] * 2.1) / 2
         auto = f"AUTO: {QUALITY[self.q]['name'].upper()}" if self.auto else "AUTO"
-        chips = [("GRAPHICS", None, None), (auto, "auto", "q")] +                 [(n.upper(), q, "q") for q, n in ((1, "low"), (2, "medium"), (3, "high"))] + \
-                [("   FPS", None, None)] + [(str(v), v, "f") for v in FPS_CHOICES]
-        if self.music.available:
-            chips += [("   MUSIC", None, None)] + [(v.upper(), v, "m") for v in MUSIC_LEVELS]
+        chips = [("GRAPHICS", None, None), (auto, "auto", "q")] + \
+                [(n.upper(), q, "q") for q, n in ((1, "low"), (2, "medium"), (3, "high"))]
         rate = "   000 fps now"                         # (drawn by _panel_fast; room kept for it)
         width = sum(self._tw(f, c[0]) + (f[1] * 2.1 if c[1] is not None else f[1] * 0.5) for c in chips) + self._tw(fs, rate)
         x = self.w - 10 - width
@@ -2087,10 +2263,8 @@ class Arena(View):
                 L.text(x, y + f[1] * 1.05, text, DIM, f, anchor="w")
                 x += self._tw(f, text) + f[1] * 0.5
                 continue
-            on = (kind == "q" and (self.auto if val == "auto" else not self.auto and self.q == val)) or \
-                 (kind == "f" and self.fps == val) or (kind == "m" and self.music_level == val)
-            act = {"q": lambda v=val: self._set_quality(v), "f": lambda v=val: self._set_fps(v),
-                   "m": lambda v=val: self._set_music(v)}[kind]
+            on = self.auto if val == "auto" else not self.auto and self.q == val
+            act = lambda v=val: self._set_quality(v)  # noqa: E731
             x = self._chip(L, x, y, text, "#3fa7d6" if on else "#263238", f, "#000000" if on else FG, act,
                            "" if on else "#3c4a54")
 
@@ -2099,8 +2273,7 @@ class Arena(View):
         a, tw, _d, _b, _p = st
         stale = self.last is None or now - self.last.arrived > 1.5
         last = self.feed[-1][0] if self.feed else 0
-        return (a["phase"], self.me, self.admin, self.my_name, self.q, self.auto, self.fps, self.music_level,
-                self.music.available, stale, tuple(sorted(tw.items())),
+        return (a["phase"], self.me, self.admin, self.my_name, self.q, self.auto, stale, tuple(sorted(tw.items())),
                 tuple(self._roster(t) for t in range(3)), len(self.feed), last, self.w, self.h)
 
     def _panel_slow(self, st, lay, now):
@@ -2146,7 +2319,8 @@ class Arena(View):
                 L.rect(x0 + 8, by, x0 + 8 + (rw - 16) * max(0, hp) / 100.0, by + fs[1] * 1.0, fill=TEAM_COL[t])
             who = (human[0] + ("" if human[1] else " (offline)")) if human else "no player"
             L.text(x0 + 8, by + fs[1] * 1.6, who, FG if human else DIM, fs, anchor="nw")
-            self._bot_pips(L, x0 + rw - 8 - fs[1] * 2.0, by + fs[1] * 2.3, bots, fs[1] * 0.38, TEAM_COL[t])
+            if bots:                                   # (the board has none: no empty marks for them)
+                self._bot_pips(L, x0 + rw - 8 - fs[1] * 2.0, by + fs[1] * 2.3, bots, fs[1] * 0.38, TEAM_COL[t])
         x0 = lay["x0"]
         y, bottom = lay["feed_y"], lay["bottom"]
         if bottom - y > 40:
@@ -2191,27 +2365,26 @@ class Arena(View):
                    "#ffffff" if d["slot"] == self.me else (GOLD if d.get("lvl", 1) > 1 else "#000000"))
 
     # ---- detail, by the frame rate (only with --quality auto) ---------------------------
-    def _target_fps(self):
-        return self.fps
-
     def _measured_fps(self):
         if len(self.ticks) < 2 or self.ticks[-1] - self.ticks[0] < 0.3:
             return 0.0
         return (len(self.ticks) - 1) / (self.ticks[-1] - self.ticks[0])
 
     def _tune(self, now, draw_ms):
-        """AUTO graphics: the real frame rate against the FPS cap.  Down a level
-        when it has stayed under 80 % of the cap for 2 s, as far as the plainest;
-        up a level after 4 s at the cap with drawing quick.  (The frame rate,
-        not the drawing time, decides: on Windows Tk's painting, after the
-        drawing, often costs more.)  A level just left for being too slow is not
-        tried again for a minute."""
+        """AUTO graphics: the real frame rate against AUTO_FPS (there is no cap
+        any more: the picture is redrawn as fast as it can be).  Down a level
+        when it has stayed under 80 % of AUTO_FPS for 2 s, as far as the
+        plainest; up a level after 4 s above 160 % with drawing quick, so the
+        level above still keeps it near AUTO_FPS.  (The frame rate, not the
+        drawing time, decides: on Windows Tk's painting, after the drawing,
+        often costs more.)  A level just left for being too slow is not tried
+        again for a minute."""
         if now < self.warm_until:
             return
         self.ema_ms = draw_ms if self.ema_ms is None else self.ema_ms * 0.95 + draw_ms * 0.05
         if not self.auto or now - self.q_t < 2.0 or len(self.ticks) < self.ticks.maxlen:
             return
-        target = self._target_fps()
+        target = AUTO_FPS
         fps = self._measured_fps()
         if fps < target * 0.8 and self.q > 0:
             if self.slow_since is None:
@@ -2223,7 +2396,7 @@ class Arena(View):
                 self.panel_t = 0.0
             return
         self.slow_since = None
-        if fps > target * 0.95 and self.ema_ms < 350.0 / target and self.q < 3 and now > self.cap_until[self.q + 1]:
+        if fps > target * 1.6 and self.ema_ms < 350.0 / target and self.q < 3 and now > self.cap_until[self.q + 1]:
             if self.fast_since is None:
                 self.fast_since = now
             elif now - self.fast_since > 4.0:
@@ -2239,9 +2412,9 @@ class Arena(View):
         c, w, h = self.c, self.w, self.h
         now = time.monotonic()
         dt, self.t_draw = max(0.0, min(0.1, now - self.t_draw)), now
+        self._keys_poll(now)
         st = self._state()
         if st is None:
-            self.music.play(None, None)
             c.delete("all")
             self.static_key = None
             c.configure(bg=BG)
@@ -2276,7 +2449,6 @@ class Arena(View):
                 self._panel_slow(st, lay, now)
                 self.cards_key, self.cards_t = ck, now + 3.0
         phase = st[0]["phase"]
-        self.music.play(self._tune_for(st[0]), None if self.music_level == "off" else self.music_level)
         over_key = (phase, len(self.results), self.admin, self.lobby, self.me,
                     tuple(self._roster(t) for t in range(3)) if phase == LOBBY else ())
         if now >= self.over_t or over_key != self.over_key:

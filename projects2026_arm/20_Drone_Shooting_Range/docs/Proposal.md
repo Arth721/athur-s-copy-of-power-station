@@ -1,8 +1,77 @@
-# Proposal — Drone Shooting Range
+# Proposal — Drone Shooting Range → Power Station Wars
+
+```
+TITLE:   Power Station Wars (was: Drone Shooting Range)   TRACK: A (game)
+TEAM:    Artur An (U2310033)   Adilov Rustam (U2310020)   Abdurahimov Jahongir (U2310012)
+DATE:    2026-11-25, plan updated 2026-12-02 (below)
+```
+
+Team size: Lab 19 B1 says teams of 1–2. This team has three members, which
+must be agreed with the instructor.
+
+## Updated plan (2026-12-02): what is in and out for the final
+
+Lab 19 asks for this in week 4 ("Updated plan: what is in / out for the
+final"). The original plan stays below, unchanged, so the change can be seen.
+
+**What happened.** The MVP and target below were built and tested first: the
+single-player shooting range, 35/35 host checks (2026-11-15; kept in
+[`range_v1/`](../range_v1/)). The stretch, Power Station Wars, was then built on
+the PC (2026-11-22) and moved onto the board (2026-11-29), replacing the range
+in the firmware: the 12 KB of RAM holds one game, not both. The bots were then
+taken off the board (2026-12-01) so that three people on three laptops play
+each other. **What is graded is therefore Power Station Wars**, with the
+original requirements R1–R9 measured on it ([Measurements-2026-12-02.md](Measurements-2026-12-02.md)).
+
+**One sentence (final).** It lets three players on three laptops each defend
+a power station by flying a drone over a city and shooting the other stations'
+cores. A small microcontroller runs the whole match in real time: flight,
+bullets, hits, pickups and the lobby are on the board, and the PCs only draw it
+in 3D and send keys.
+
+**MVP (final)**
+1. Three players each fly a drone from their keys: the host at the board
+   (keys, or the board's stick, button A and knob) and two more laptops through
+   the host (`join_game.bat`). The OLED shows the match clock, the stations' HP,
+   and the host's HP, ammo, gun level and altitude.
+2. A bullet that passes within 2 m of an enemy drone hits it (−15 HP; at 0 it
+   is shot down and returns 2 s later). One that passes through a station's core
+   hits the station (−10/15/20 HP by gun level). The 3D view, its event feed and
+   the results table show it.
+3. The match ends when one station is left (or after 10 min, ranked by HP); a
+   results table follows, and the host types `start` for the next.
+
+**Target (final demo)**
+- Pickups over the centre: a gun upgrade (levels 2, 3) every 5 s and heals
+  (+40 HP) every 3 s, at most 2 at once. Stations mend +5 HP every 1.5 s. The
+  gun tilts −22°…+35°. A magazine is 8 rounds, a reload 2 s, 0.45 s between
+  shots. A spawn shield.
+- The station draws the city in 3D from the board's telemetry (`$ARN $TWR $PIK
+  $DRN $DST $AEV $ABL $AEN`, ~10 cycles a second). It hides Wokwi's link stops:
+  your drone is predicted from your keys and the rest is carried on.
+- Every requirement measured in Wokwi on this build; the fault demo shown live.
+
+**Stretch (final)**
+- Run on a real Nucleo-C031C6 board (not done).
+- Bots on the board (done 2026-11-29, then removed on purpose for three human
+  players; they remain in `arena.c` for the PC version and its tests).
+
+**Out, from the original plan:** four enemy kinds, waves and hunters, three
+lives, the best score kept across rounds, the 12-round magazine with a 1.2 s
+reload, the `$RNG $TGT $REV $BUL $END` telemetry, and `b` to start a round. All
+of these are in `range_v1/`, which is not the firmware that is built.
+
+**Requirements:** R1–R9 below are unchanged and apply to the final game. R2 was
+reworded on 2026-12-01 (see its note). R4 is measured from `$KEY` to the first
+`$DRN` frame that shows it, as written.
+
+---
+
+# The original plan (week 1, 2026-11-25)
 
 ```
 TITLE:   Drone Shooting Range                         TRACK: A (game)
-TEAM:    ______________________   ______________________
+TEAM:    (see above)
 DATE:    2026-11-25
 ```
 
@@ -27,6 +96,7 @@ scoring on the board, and a 3D picture of it on the PC.
 
 - **Power Station Wars**: 3 players on separate PCs over the LAN, 0–2 bots a station (`arena/`, runs on the PCs, not the board).
 - Then, if time allows: the arena's rules moved onto the board, with the PC as a relay only.
+  *(Done, and now the graded game: see the updated plan above.)*
 
 ## Requirements
 

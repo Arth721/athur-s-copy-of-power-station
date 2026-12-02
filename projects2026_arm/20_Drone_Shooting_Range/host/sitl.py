@@ -14,7 +14,7 @@ carries (~11.5 KB/s; --baud 0 lifts the limit), so the station sees the
 cycle rate the board would give.  Only the RTOS, the UART and the pins are
 Python's, and no $ASY is sent (there is no CPU to report on).
 
-The real thing is the firmware in Wokwi (build.bat, simulate.bat); this is
+The real thing is the firmware in Wokwi (build.bat, host_game.bat); this is
 for trying the station, the relay (--host / --join) and the game away from
 it.  Its shell knows quiet, loud and everything the game does (help).
 """

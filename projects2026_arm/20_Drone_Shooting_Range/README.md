@@ -19,11 +19,11 @@ range this folder used to hold is kept in [range_v1/](range_v1/).
 ```
 cd projects2026_arm\20_Drone_Shooting_Range
 build.bat                 FLASH 29 300 B / 32 KB, RAM 11 784 B / 12 KB, zero warnings
-simulate.bat              (or: simulate.bat Aziz - your player name)
+host_game.bat             (or: host_game.bat Aziz - your player name)
 ```
 
-`simulate.bat` rebuilds and starts the station (`tools/station/station.py
---host`). Its Python console starts minimised; leave it open. The station
+`host_game.bat` (called `simulate.bat` until 2026-12-02) rebuilds and starts
+the station (`tools/station/station.py --host`). Its Python console starts minimised; leave it open. The station
 says `waiting for socket://localhost:4000` and stays dark until Wokwi runs. Then:
 
 1. In VS Code: F1 → **Wokwi: Select Config File** → this folder's `wokwi.toml`,
@@ -35,7 +35,7 @@ says `waiting for socket://localhost:4000` and stays dark until Wokwi runs. Then
 
 By hand, from the repository root: `uv run tools/station/station.py --host`, or
 `python tools\station\station.py --host` if uv is not installed.
-`simulate.bat browser` is the old browser route: it shows the OLED only, because
+`host_game.bat browser` is the old browser route: it shows the OLED only, because
 the browser cannot reach the station.
 
 ### Players 2 and 3, on two more laptops
@@ -45,11 +45,12 @@ All three PCs must be on the same network (or the same VPN, such as Radmin). The
 Python 3 with pyserial and the `tools/station` folder only):
 
 ```
-python tools\station\station.py --join --name Bob            or this folder's   join.bat Bob
-python tools\station\station.py --join 192.168.1.20 --name Bob      if the network blocks finding it
+projects2026_arm\20_Drone_Shooting_Range\join_game.bat Bob                 (Bob: your name)
+projects2026_arm\20_Drone_Shooting_Range\join_game.bat Bob 192.168.1.20    if the network blocks finding it
 ```
 
-`--join` asks the network for the host (UDP 4100) and connects (TCP 4100). The
+`join_game.bat` (called `join.bat` until 2026-12-02) runs `station.py --join
+--name Bob`. `--join` asks the network for the host (UDP 4100) and connects (TCP 4100). The
 host's station prints its addresses when it starts. Windows may ask whether to
 let Python through the firewall: allow it on private networks.
 
@@ -136,8 +137,8 @@ The PC version of `arena.c` needed ~10 KB of RAM. The board's version needs ~2 K
 - **No heap** (`link.ld`): `malloc` is never called, so its 512 B went to the
   task stacks (R6).
 
-RAM is 12 192 of 12 288 B, including the linker's 1 KB reservation for
-main()'s stack (the interrupts' stack too). Flash is 29 300 of 32 768 B
+RAM is 11 784 of 12 288 B (504 B free), including the linker's 1 KB
+reservation for main()'s stack (the interrupts' stack too). Flash is 29 300 of 32 768 B
 since the bots left the board build (it was 32 660, 108 B free).
 
 ### The frames
@@ -218,38 +219,62 @@ it was, since other lessons use it. The fixes live in this folder's copies:
   SysTick, clears the NVIC, resets the peripherals and switches the ADC off by
   the book. On silicon all of this changes nothing.
 
-## Requirements R1-R9 (docs/Proposal.md), measured 2026-12-01
+## Requirements R1-R9 (docs/Proposal.md), measured 2026-12-02
 
-In Wokwi, a match with 2 players and 6 bots (2 a station; the build before the
-bots were removed, so 8 drones against today's 3 at most), 60 s after GO,
-measured over port 4000 with no station running: `stats` (cleared at GO),
-`$ASY`, and 20 key presses sent as `station.py` sends them.
+On the build that is demonstrated (three players, no bots), in Wokwi: a
+3-player match (players 2 and 3 joined as `@1`/`@2`), 61 s after GO, measured
+over port 4000 with no station running. Method and raw log:
+[docs/Measurements-2026-12-02.md](docs/Measurements-2026-12-02.md).
 
 | # | Requirement | Limit | Measured | Pass |
 |---|---|---|---|---|
 | R1 | app and input on time | `over` 0, `late` ≤ 2 ms | over 0; app late 1 ms, input 0 ms | yes |
-| R2 | OLED kept current (reworded) | ≥ 0.9 redraws/s; a change within 2 s | 60 redraws in 62.5 s (0.96/s) | yes |
-| R3 | I²C bytes per OLED frame | ≤ 1 088 B | 239 B a redraw on average (14 319 B / 60) | yes |
-| R4 | key → first frame showing it, worst of 20 | ≤ 200 ms | on the board: max 101 ms, avg 76 ms (35 keys); at the PC: median 94 ms, 16 of 20 ≤ 200 ms, 4 of 20 at 234-359 ms | on the board yes; see below |
-| R5 | CPU idle during play | ≥ 30 % | 40.3 % (min 17.7 % in one second) | yes |
-| R6 | every stack after the full demo | ≤ 75 % | max 69 % (display 176/256, shell 252/368 words) | yes |
-| R7 | serial load, telemetry; frames lost | ≤ 60 %; 0 | 53.4 %; 0 bad of 8 379 | yes |
-| R8 | hung task → reset | ≤ 1 600 ms in Wokwi | `hang app`: reset at 1 468 ms, banner at 1 515 ms, the game back at 1 781 ms | yes |
-| R9 | random input never breaks the game | 0 out-of-range states | 0, in 5 seeds × 90 000 steps (`host/test_fuzz.py`) | yes |
+| R2 | OLED kept current (reworded) | ≥ 0.9 redraws/s; a change within 2 s | 59 redraws in 61.0 s (0.97/s) | yes |
+| R3 | I²C bytes per OLED frame | ≤ 1 088 B | 282 B a redraw (16 641 B / 59) | yes |
+| R4 | key → first frame showing it, worst of 20 | ≤ 200 ms | on the board: max 153 ms, avg 55 ms (358 keys); at the PC: median 70 ms, max 359 ms, 2 of 20 over 200 ms | on the board yes; see below |
+| R5 | CPU idle during play | ≥ 30 % | 73.3 % (lowest second 70.2 %) | yes |
+| R6 | every stack after the full demo | ≤ 75 % | max 68.8 % (display 176/256 words) | yes |
+| R7 | serial load, telemetry; frames lost | ≤ 60 %; 0 | 28.4 %; 0 bad of 5 053 | yes |
+| R8 | hung task → reset | ≤ 1 600 ms in Wokwi | `hang app`: reset at 1 265 ms, banner at 1 312 ms, the game back at 1 765 ms | yes |
+| R9 | random input never breaks the game | 0 out-of-range states | 0 in 90 000 steps (`host/test_fuzz.py`) | yes |
+
+The 2026-12-01 figures, from the 8-drone build (2 players + 6 bots): R5 40.3 %
+idle, R7 53.4 %, R4 on the board 101 ms max, R8 1 468 ms; all passed the same way.
 
 **R4 at the PC.** The slow presses all fell where Wokwi held the serial output
 back for ~400 ms and then delivered several cycles at once, 16 ms apart, while
 the board was 28-49 % idle. The simulator paused, not the board, so the board's
 own measurement (`stats`) is the fair number. Not verified on silicon.
 
-## Status (2026-12-01)
+**Measured again 2026-12-02** (port 4000, no station, lobby): Wokwi stops the
+serial link **both ways** for 390-480 ms every 2.55-2.62 s, like clockwork.
+The board's clock keeps real time (game ms per wall ms 1.00), and the cycles
+held back arrive together afterwards. A key sent at a calm moment changed the
+board's state within ~50 ms of the board's own clock; a key sent inside a
+stall changed it only 265-434 ms later - the board did not have it until the
+link came back. So no firmware change can bring R4 at the PC under 200 ms in
+Wokwi. The station now hides the stalls on the screen instead (your drone is
+predicted from your keys, the rest carried on; `tools/station/views/l20_arena.py`,
+LAG_MS): through `host/sitl.py` behind a proxy that stops the link the same
+way, your drone froze on the screen 15 times in 45 s before and 0 after,
+drawn 0.80 m (median) from where the board had it before and 0.03 m after,
+and a turn key showed in 172 ms (worst 610) before and 78 ms (worst 78)
+after. R4 as written measures the telemetry's arrival, which this does not
+change.
 
-- `build.bat`: zero warnings, FLASH 29 300 B (89.4 %), RAM 11 784 B (95.9 %),
+## Status (2026-12-02)
+
+- `build.bat`: zero warnings, FLASH 29 316 B (89.5 %), RAM 11 784 B (95.9 %),
   three players and no bots.
+- The hand-ins are in `docs/`: Proposal (with the updated plan), DesignReview
+  (the system as built; the week-2 one is kept), Measurements, HowItWorks
+  (how every part operates), Report (.md and .pdf).
 - `host\run.bat`: 2 + 43 + 24 checks and R9's fuzz test pass.
   `arena\test_arena.py`: 129 of 129.
 - **Watched running in Wokwi** (2026-12-01): lobby, a match with bots, the
-  system commands, `hang app` and the reset after it; R1-R9 above.
+  system commands, `hang app` and the reset after it. 2026-12-02: a 3-player
+  match, R1-R9 above. Open: the board twice stopped taking input that day
+  (see docs/Measurements-2026-12-02.md, "Not verified").
 - The three-laptop route checked on one PC (`host/test_relay.py`: the board's
   C behind TCP, the real `Relay`, two clients found by UDP). Not yet played
   across real PCs, and not run on a real Nucleo board.

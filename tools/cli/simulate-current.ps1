@@ -34,10 +34,12 @@ $name = Split-Path $ProjectDir -Leaf
 # instructions; with the Wokwi extension, "Wokwi: Start Simulator" is the
 # in-editor route (see .vscode/launch.json for debugging).
 $lessonSim = Join-Path $ProjectDir "simulate.bat"
+# Project 20 calls it host_game.bat (2026-12-02): it builds, starts Wokwi and the station as host.
+if (-not (Test-Path -LiteralPath $lessonSim)) { $lessonSim = Join-Path $ProjectDir "host_game.bat" }
 $armTargets = Join-Path (Split-Path $ProjectDir -Parent) "_targets"
 if ((Test-Path -LiteralPath $lessonSim) -and (Test-Path -LiteralPath $armTargets -PathType Container)) {
     Write-Host "[ARM] Simulating $name in Wokwi" -ForegroundColor Cyan
-    & cmd.exe /c "cd /d `"$ProjectDir`" && call .\simulate.bat"
+    & cmd.exe /c "cd /d `"$ProjectDir`" && call `"$lessonSim`""
     exit $LASTEXITCODE
 }
 

@@ -1,11 +1,13 @@
 @echo off
 REM ============================================================================
-REM  20_Drone_Shooting_Range - build, then simulate: POWER STATION WARS
+REM  20_Drone_Shooting_Range - HOST A GAME: POWER STATION WARS
+REM  (simulate.bat until 2026-12-02 - renamed: it does more than simulate.
+REM  It builds, starts the board in Wokwi and this PC's station as the host.)
 REM
-REM      simulate.bat              build; open this folder in VS Code (Wokwi
+REM      host_game.bat             build; open this folder in VS Code (Wokwi
 REM                                extension); start the station, --host
-REM      simulate.bat Aziz         the same, and your player name is Aziz
-REM      simulate.bat browser      build; the browser route (OLED only)
+REM      host_game.bat Aziz        the same, and your player name is Aziz
+REM      host_game.bat browser     build; the browser route (OLED only)
 REM
 REM  ALWAYS rebuilds first.  The AVR edition shipped a simulate.bat that only
 REM  built when Main.hex was missing, so every fix after the first build was
@@ -42,8 +44,8 @@ echo      No bots on the board: up to three players, one a laptop.
 echo.
 echo   PLAYERS 2 AND 3, each on another PC on the same network, run there,
 echo   from the repository root (it needs only tools\station):
-echo          python tools\station\station.py --join --name Bob
-echo   or this folder's join.bat.  This station is the host (--host).
+echo          projects2026_arm\20_Drone_Shooting_Range\join_game.bat Bob
+echo   (Bob: their name).  This station is the host (--host).
 echo.
 
 pushd "%ROOT%"
@@ -79,7 +81,7 @@ echo      flies your drone, A fires, the knob sets the altitude; the
 echo      OLED shows the stations' HP.
 echo.
 echo   NOTE: the browser cannot reach the station, so this route has
-echo   no 3D city and no 2nd player.  Run  simulate.bat  without
+echo   no 3D city and no 2nd player.  Run  host_game.bat  without
 echo   "browser" for those (VS Code + the Wokwi extension).
 echo.
 start "" notepad "%~dp0diagram.json"

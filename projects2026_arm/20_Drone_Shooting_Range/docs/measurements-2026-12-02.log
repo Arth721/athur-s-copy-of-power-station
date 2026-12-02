@@ -1,0 +1,60 @@
+# Project 20, Wokwi, 2026-12-02: a 3-player match driven over port 4000 (players 2, 3 as @1/@2).
+# Seconds since the script started; '>>' = sent to the board.  Telemetry frames ($...) and the
+# ~2 000 $KEY lines are left out; counts and checks of them are in Measurements-2026-12-02.md.
+
+   0.000  >> reset
+   0.031  back to the lobby
+   0.500  >> name Artur
+   0.515  Player1 is now Artur
+   0.797  >> @1 join Rustam
+   0.828  Rustam joined, flying for BEELINE
+   1.109  >> @2 join Jahongir
+   1.125  Jahongir joined, flying for UCELL
+   1.906  >> who
+   1.922  lobby; YANDEX Artur; BEELINE Rustam; UCELL Jahongir
+   2.906  >> start
+   2.906  MATCH starts in 3 s
+   5.953  >> stats
+   5.953  (GO seen)
+   5.968  over the last 45372 ms:
+   5.968  task     pri  cpu%   stack used/size   period  runs  resp avg/max us  late  over
+   5.984  input      6   0.0    28/160   words   10 ms  4533    118/151       0 ms    0
+   5.984  app        5   0.2    82/192   words   20 ms  2267    520/1326      0 ms    0
+   5.984  telem      3  13.7   186/288   words  100 ms   453  13603/38495     2 ms    0
+   6.000  display    2   1.0   174/256   words  150 ms   301   1562/59856    26 ms    0
+   6.000  health     1   0.0   178/272   words
+   6.000  shell      4   0.0   252/368   words
+   6.015  idle       0  84.8    16/64    words
+   6.031  switches 30379, i2c errors 0, oled 3483 bytes in 14 flushes, uart tx waits 152, rx dropped 0, rx overruns 0, bad $ lines 0
+   6.031  R4 on the board: key line in -> its DRN out: max 0 ms, avg 0 ms, 0 keys; OLED redraws 5
+  66.953  >> stats
+  66.953  over the last 61004 ms:
+  66.968  task     pri  cpu%   stack used/size   period  runs  resp avg/max us  late  over
+  66.984  input      6   0.0    36/160   words   10 ms  6096    119/235       0 ms    0
+  66.984  app        5   9.7    82/192   words   20 ms  3048   2079/3000      1 ms    0
+  66.984  telem      3   8.5   188/288   words  100 ms   610  10177/29456  65535 ms    0
+  67.000  display    2   7.1   176/256   words  150 ms   406  12379/63528  65535 ms    0
+  67.000  health     1   0.0   178/272   words
+  67.015  shell      4   1.1   252/368   words
+  67.015  idle       0  73.3    16/64    words
+  67.015  switches 50531, i2c errors 0, oled 16641 bytes in 116 flushes, uart tx waits 966, rx dropped 0, rx overruns 0, bad $ lines 0
+  67.031  R4 on the board: key line in -> its DRN out: max 153 ms, avg 55 ms, 358 keys; OLED redraws 59
+  67.140  >> health
+  67.156  heartbeats: input=17224 app=8612 display=1148 telem=1722
+  67.172  watchdog fed 687 times, 1 checks starved, missing now 0x00
+  67.172  last reset: none recorded - a simulator, most likely (CSR2 0x00000000)
+  71.172  >> hang app
+# R8, from the run's printed output (ms after `hang app` was sent, as seconds since the start):
+  71.187  hang: app - watch `health`, LD4 and the screen
+  71.453  health: NOT feeding the watchdog - missing: app (IWDG resets within 1000 ms on silicon)
+  72.437  health: no IWDG reset after 1100 ms - no hardware watchdog here? NVIC_SystemReset()
+  72.484  === SOC3050 project 20 - Power Station Wars: Yandex vs Beeline vs Ucell ===
+  72.500    reset    : none recorded - a simulator, most likely (CSR2 0x00000000; booted on MSP, sp 0x20002FD0)
+  72.500    pad      : buttons + ADC ready
+  72.937    oled     : SSD1306 at 0x3C
+  72.937    watchdog : IWDG 1000 ms, fed by health every 250 ms if all 4 tasks beat
+  72.937    station  : uv run tools/station/station.py [--host] - the city in 3D; type help there
+  72.937    you      : player 0 (the host), flying for YANDEX.  bots 2 + start: a match
+  72.937  (first telemetry frame after the reset: $ARN,100,0,0,0,3,255,0)
+# Afterwards the board did not answer `stats` sent over port 4000, then stopped sending: see
+# Measurements-2026-12-02.md, 'Not verified'.  (The banner's 'bots 2' was corrected after this run.)

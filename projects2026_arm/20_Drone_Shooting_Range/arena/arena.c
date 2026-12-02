@@ -37,14 +37,14 @@
 #define HDG_MASK     ((1024 << 8) - 1)
 #define TURN_RAMP_MS 500
 #define VZ_MAX       4000          /* mm/s: 1.5 s from band to band         */
-#define DR           700           /* mm: the drone's size against walls    */
+#define DR           1200          /* mm: the drone's size against walls (2026-12-02: 700, drones drawn 2x) */
 
 /* ---- the gun ----------------------------------------------------------- */
 #define BUL_V        40000         /* mm/s                                  */
 #define BUL_LIFE     1100          /* ms: 44 m                              */
 #define RELOAD_MS    2000
 #define MUZZLE       400
-#define HIT_R        1000          /* mm: a drone's size, for a bullet      */
+#define HIT_R        2000          /* mm: a drone's size, for a bullet (2026-12-02: 1000, now 2x) */
 
 /* ---- the stations ------------------------------------------------------ */
 #define SPAWN_OUT    14000         /* a drone appears this far from its tower, toward the centre, */

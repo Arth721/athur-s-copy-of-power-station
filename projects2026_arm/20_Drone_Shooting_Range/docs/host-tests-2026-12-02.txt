@@ -1,0 +1,222 @@
+# Project 20 host tests, run 2026-12-02 on the PC (gcc + Python 3.12), the same C as the firmware
+
+## host/test_health.c
+ok     health: all beating at Main.c's rates -> 4 feeds in 1 s
+ok     health: tasks stopped -> no feed, then FORCE (missing 0x0E)
+
+2 of 2 checks pass
+
+## host/test_app.py
+ok    boot: player 0 (the host, at the board) flies for Yandex   ({'slot': 0, 'online': 1, 'name': 'Player1'})
+ok    boot: player 1 is not there yet   ({'slot': 255, 'online': 0, 'name': 'Player2'})
+ok    frames: the roster (PLY PLR LOB), the map (CITY) and the match (ARN..AEN)   (['AEN', 'AEV', 'ARN', 'CITY', 'DRN', 'DST', 'LOB', 'PIK', 'PLR', 'PLY', 'TWR'])
+ok    name: the host renames
+ok    @1 join: player 1 arrives, takes the first free station (Beeline)   (Bob joined, flying for BEELINE)
+ok    name: two players cannot share a name
+ok    name: a bot's name is refused
+ok    @1 start: only the host starts
+ok    bots: none in this build   (no bots in this build: three players)
+ok    bot / unbot: none either
+ok    @2 join: player 2 arrives, takes the last free station (Ucell)   (Cem joined, flying for UCELL)
+ok    name: player 2 cannot take player 1's name either
+ok    @2 start: only the host starts
+ok    @2 watch: Ucell is free again   (Cem is watching)
+ok    team: the host moves to Ucell   (Aziz flies for UCELL)
+ok    team: a station with a player is refused   (UCELL already has a player: Aziz)
+ok    team: player 1 moves to Yandex   (Bob flies for YANDEX)
+ok    roster: the two flying players in PLR, no bots   ([0, 2])
+ok    roster: PLY tells each player its slot (station.py makes it $YOU)   ({0: ['0', '2', '1', 'Aziz'], 1: ['1', '0', '1', 'Bob'], 2: ['2', '255', '1', 'Cem']})
+ok    roster: LOB names the host, says a match can start, 1 watching   (['Aziz', '1', '1'])
+ok    @2 team beeline: player 2 flies for Beeline   (Cem flies for BEELINE)
+ok    help
+ok    an unknown command says so
+ok    who
+ok    start: the countdown   (MATCH starts in 3 s)
+ok    team: no moving during a match
+ok    after 3 s: the match is on   (['4800', '2', '0', '2', '3', '255', '0'])
+ok    3 drones: the 3 players   (3)
+ok    DRN carries 16 fields every cycle, DST the 7 slow ones (all drones within 1 s)   (3 drones in DST)
+ok    @2 W for 0.8 s moves player 2's drone (Beeline, slot 1)   (2.0 m)
+ok    @1 W for 0.8 s moves player 1's drone ~2 m (9 m/s^2, 0.12 s tilt lag)   (2.0 m)
+ok    $KEY,w (no prefix) moves player 0's drone (Ucell, slot 2)   (2.0 m)
+ok    the board's joystick flies player 0   (5.5 m)
+ok    the board's button A fires   (ammo 8 -> 5)
+ok    the board's knob sets the altitude (full: 30 m)   (30.0 m)
+ok    @1 leave mid-match: the drone waits for them   (Bob left)
+ok    reset: back to the lobby, the absent player's station freed   (back to the lobby)
+ok    a match ends (a station left standing, or 10 minutes)   (602 s)
+ok    ... and the RES table comes (3 rows)   ([['1', '0', '1', '100', '0', '0', '0', 'Player1'], ['2', '1', '1', '100', '0', '0', '0', 'Bob'], ['3', '2', '1', '100', '0', '0', '0', 'Cem']])
+ok    the whole map goes out, a few frames a cycle   (95 of 95)
+ok    no frame body longer than the board's 120-byte buffer   (63)
+ok    a cycle averages under 1.4 KB (>= ~8 Hz at 115 200 baud)   (avg 309 B, 95% 432 B -> ~10.0 cycles/s)
+ok    the OLED shows the match   (1333 pixels)
+
+43 of 43 checks pass
+
+## host/test_relay.py
+station connected (1 client(s))
+ok    laptop 1 reaches the board   (connected)
+ok    laptop 2 finds laptop 1 on the network (UDP, as --join does)   (socket://127.0.0.1:34326)
+ok    laptop 2 is greeted as player 2   (["=== Power Station Wars - on the board, hosted by this PC's station (station.py --host) ===", 'you are PLAYER 2.  Type  help  for the commands; click the picture so the keys fly your drone.'])
+ok    laptop 2 gets its own $YOU: Beeline (slot 1), named Bob   (['1', '0', 'Bob'])
+ok    ... and never the board's $PLY
+ok    ... and the match frames
+ok    laptop 3 finds laptop 1 too   (socket://127.0.0.1:34326)
+ok    laptop 3 is greeted as player 3   (["=== Power Station Wars - on the board, hosted by this PC's station (station.py --host) ===", 'you are PLAYER 3.  Type  help  for the commands; click the picture so the keys fly your drone.'])
+ok    laptop 3 gets its own $YOU: Ucell (slot 2), named Cem   (['2', '0', 'Cem'])
+ok    ... while laptop 2 is still Beeline   (['1', '0', 'Bob'])
+ok    ... and laptop 3 never gets the board's $PLY
+ok    laptops 2 and 3 cannot start the match (the host does)   (['Player3 joined, flying for UCELL', 'Player3 is now Cem', 'only the host (Player1, at the board) can do that', 'only the host (Player1, at the board) can do that'])
+ok    laptop 1 starts it; laptop 2 sees GO   (['7720', '2', '0', '9', '3', '255', '0'])
+ok    ... and so does laptop 3   (['7820', '2', '0', '10', '3', '255', '0'])
+ok    3 players fly, no bots   ([0, 1, 2])
+ok    laptop 2's W flies ITS drone (Beeline, slot 1) through the relay   (8.5 m)
+ok    laptop 3's W flies ITS drone (Ucell, slot 2) through the relay   (7.9 m)
+ok    laptop 1's W flies its own drone (Yandex, slot 0)   (8.3 m)
+ok    a 4th connection only watches ($YOU,255)   (['255', '0', 'watching'])
+ok    joining mid-match, it has the whole city within 1 s (the relay keeps the map)   (95 of 95 buildings)
+ok    ... and cannot type to the board
+ok    laptop 2 leaves: the relay tells the board (@1 leave)   (127.0.0.1 connected - player 2; 127.0.0.1 connected - player 3; 127.0.0.1 connected - watching; 127.0.0.1 left (ConnectionResetError))
+ok    ... and the watcher takes over as player 2 (Beeline)   (['1', '0', 'Bob'])
+ok    ... laptop 3 stays player 3 (Ucell)   (['2', '0', 'Cem'])
+relay log: 127.0.0.1 connected - player 2; 127.0.0.1 connected - player 3; 127.0.0.1 connected - watching; 127.0.0.1 left (ConnectionResetError)
+
+24 of 24 checks pass
+
+## host/test_fuzz.py (R9)
+90000 steps (30 min of game time), seed 2026: 38 matches started; cycles in lobby 5895, countdown 1120, match 10985 (18.3 min), over 0
+ok    R9: out-of-range states: 0 (limit 0)
+ok    ... with at least a quarter of the time in a match (61 %)
+
+## arena/test_arena.py
+ok    city: 60+ buildings, 3 towers   (95 buildings)
+ok    city: twice as big - buildings out to 100+ m, all inside the 128 m edge   (114 m)
+ok    city: towers 92 m from the centre
+ok    city: roofs 8-22 m, below band 4 (24 m)
+ok    city: a clear plaza round every tower
+ok    city: an open square in the middle
+ok    pickups: heal 12 m, upgrade 18 m, heal 24 m - over the centre, as far from every station   ([[0, 0, 0, 0, 1200], [1, 1, 0, 0, 1800], [2, 0, 0, 0, 2400]])
+ok    city: the same every match
+ok    start refused with one station defended
+ok    a station's own slot only takes that station
+ok    a bot on the same station is still one station
+ok    start accepted: Yandex (player + bot) vs Ucell (bot)
+ok    Beeline, with nobody, is not in play
+ok    no changing slots mid-match
+ok    a station takes 0-2 bots, not a 3rd   ([0, 0, -1])
+ok    slots 3-8 are only ever bots
+ok    a player's slot is never a bot (no AI pilots)
+ok    one player and 6 bots, the most there can be   (6 bots)
+ok    ... the match starts
+ok    ... seven drones spawn apart   (7 drones)
+ok    keys: W flies forward   (659 cm)
+ok    keys: D slides right (east), the heading kept   (dx 676 cm, hdg 0)
+ok    keys: the right arrow turns   (99.1 deg)
+ok    keys: the up arrow tilts the gun up, to 35 deg at most   (351)
+ok    keys: ... the down arrow down, to -22 deg   (-225)
+ok    keys: 2 picks 12 m; E one up, Q one down   ((1, 2, 0))
+ok    keys: Enter fires; a shot every 0.45 s (3 in 1 s)   (3 shots)
+ok    keys: a held key the station stops renewing lets go (0.6 s)   (143 cm)
+ok    keys: a bad checksum, no checksum, junk: all ignored   (4000)
+ok    keys: ? asks for the help
+ok    countdown over: the match is on
+ok    a level-1 gun takes 10 HP off a station's core   ([(3300, 1, 0, 90)])
+ok    Beeline falls, shot by Yandex's player, 2nd place
+ok    its drone falls with it
+ok    game over, Yandex wins   (phase 3)
+ok    the player is credited every HP taken (100, plus what it mended meanwhile)   (120 HP in 12 hits)
+ok    a fallen station's drone never comes back
+ok    a level-2 gun takes 15 HP off a station   ([(3300, 1, 0, 85)])
+ok    a level-3 gun takes 20 HP off a station   ([(3300, 1, 0, 80)])
+ok    ... but still 15 off a drone, at any level   ([(3660, 1, 0, 85)])
+ok    gun level, 24 m: the tower's steel stops it, the core is 26-34 m
+ok    tilt the gun 20 deg up: it reaches the core from 24 m   ([(6120, 1, 0, 90)])
+ok    a drone 12 m below: missed level, hit with the gun tilted down   (0 hits level)
+ok    each hit on a drone costs 15 HP   ([85, 70, 55, 40, 25, 10])
+ok    the 7th hit shoots it down, credited to the shooter
+ok    kills and deaths counted
+ok    it comes back about 2 s later, its station standing   (2040 ms after)
+ok    ... with 100 HP
+ok    ... shielded at first (flags & 4)   ([1, 1, 0, 1, -6753, -3902, 2400, 601, 0, 0, 100, 4, 3, 0, 8, 0, 1, 0, 1, 0, 0, 0])
+ok    the shield takes the hits
+ok    once it is down, the hits hurt again   (hp 25)
+ok    first station to fall takes 3rd place
+ok    two stand: the match goes on
+ok    Yandex 1st, Ucell 2nd, Beeline 3rd   ([1, 3, 2])
+ok    a station mends 5 HP every 1.5 s   ((50, 55, 60))
+ok    ... up to 100, no further
+ok    a heal appears 3 s after GO   ([(6000, 2, 0, 0)])
+ok    the upgrade appears 5 s after GO, over the centre at 18 m   ([(7980, 1, 1, 0)])
+ok    heals keep coming, 2 out at most   (2 heals, PIK [1, 1, 1, 30, 50])
+ok    one upgrade at a time
+ok    fly into the upgrade: weapon level 2
+ok    ... again: level 3
+ok    ... level 3 is the top: the upgrade stays for someone else
+ok    a drone at full HP leaves a heal where it is
+ok    ... a hurt one takes it: +40 HP   (hp 70)
+ok    shot down, the weapon is lost: level 1 again
+ok    T: the drone dances (flags & 8)   ([0, 0, 0, 1, 0, 4000, 3000, 0, 0, 0, 100, 8, 4, 0, 8, 0, 0, 0, 1, 0, 26, 0])
+ok    ... no flying and no shooting while it dances   (moved 0 cm, ammo 8)
+ok    ... about 2.6 s, then it flies again
+ok    test match: a normal start needs two stations
+ok    test match: one player is enough
+ok    test match: every tower in play, the frames say it is a test   (['ARN', '3100', '2', '0', '1', '3', '255', '1'])
+ok    test match: shoot both undefended towers down - you win   ([1, 3, 2])
+ok    test match: the next start is a normal one again
+ok    bots play a whole match to the end (2 drones)   (603 s; Yandex place 1 hp 100, Beeline place 2 hp 100; 24 kills, 40 station hits, 37 pickups)
+ok      ... every station in play gets a place   ([1, 2])
+ok    bots play a whole match to the end (3 drones)   (603 s; Yandex place 3 hp 100, Beeline place 1 hp 100, Ucell place 2 hp 100; 89 kills, 66 station hits, 3 pickups)
+ok      ... every station in play gets a place   ([1, 2, 3])
+ok    bots play a whole match to the end (4 drones)   (603 s; Beeline place 2 hp 100, Ucell place 1 hp 100; 58 kills, 32 station hits, 42 pickups)
+ok      ... every station in play gets a place   ([1, 2])
+ok    bots play a whole match to the end (6 drones)   (603 s; Yandex place 3 hp 100, Beeline place 1 hp 100, Ucell place 2 hp 100; 82 kills, 53 station hits, 56 pickups)
+ok      ... every station in play gets a place   ([1, 2, 3])
+ok    bots: both go for the player before the other bot   (first targets {4: 0, 5: 0})
+ok    bots: 3 hits on drones before each hit on a station   (6 station hits; drone hits before each: [11, 7, 7, 13, 7, 6])
+ok    server: three players, one per station   ([['YOU', '0', '1', 'Aziz'], ['YOU', '1', '0', 'Bobur'], ['YOU', '2', '0', 'Kamola']])
+ok    server: the first to connect is the administrator
+ok    server: names reach everyone
+ok    server: every frame's checksum is right
+ok    server: the city arrives on joining
+ok    server: only the admin sets bots
+ok    server: bots 3 refused (0-2 a station)
+ok    server: bots ucell 2   ([0, 0, 2])
+ok    server: bots reach the players by name   (['U-bot1', 'U-bot2'])
+ok    server: a 3rd bot for one station refused
+ok    server: bots 2 -> every station 2   ([2, 2, 2])
+ok    server: bots <station> 0 and unbot   ([0, 1, 1])
+ok    server: a bot's name is refused for a player
+ok    server: start -> countdown for all
+ok    server: GO
+ok    server: a player's keys (W) fly that player's drone   (moved 344 cm)
+ok    server: a dropped player's station keeps its place
+ok    server: reconnecting by name takes the drone back   (['YOU', '2', '0', 'Kamola'])
+ok    server: game over, results table sent   (3 rows)
+ok    server: table - Yandex 1st, defended by Aziz
+ok    server: table - each station's bots counted   (['0', '1', '1'])
+ok    server: table - defender names
+ok    server: the table is printed for everyone
+ok    server: start again from the table
+ok    server: one player, no bots - nothing flies for the other stations
+ok    server: start alone is refused, and points to test
+ok    server: test starts a test match on your own
+ok    server: one player + bots 2: 6 bots, no AI pilots   (['B-bot1', 'B-bot2', 'U-bot1', 'U-bot2', 'Y-bot1', 'Y-bot2'])
+ok    server: there is no pilots command any more
+ok    server: start: three stations in play, Beeline and Ucell by their bots
+ok    net: a key frame arriving byte by byte still works   (112 cm)
+ok    net: 4 KB with no newline: that connection closed, the game goes on   (Player7 left (too much without a newline))
+ok    net: a line longer than 512 B: that connection closed, the game goes on   (Player8 left (a line too long))
+ok    net: a web browser: that connection closed, the game goes on   (Player9 left (a web browser, not the station))
+ok    net: a flood of 3000 lines: that connection closed, the game goes on   (Player10 left (flooding))
+ok    net: binary junk and broken frames: ignored, still connected
+ok    net: a reset connection is dropped cleanly
+ok    net: a silent connection is closed after the idle time   (1 clients)
+ok    net: a station sending its heartbeat stays
+ok    net: at most 16 connections; the rest are told the server is full   (16 in, 3 told)
+ok    net: a peer that does not read is skipped, never waited for   (skipped [6], 2 s took 2.0 s)
+ok    net: ... and the others still get every frame   (434)
+ok    net: through all of it the game kept stepping   (['ARN', '9720', '0', '0', '0', '3', '255', '0'])
+ok    server: answers a station looking for it on the LAN, once   ([b'POWERSTATIONWARS!,55628,0,0'])
+ok    station: --join finds it   (socket://127.0.0.1:55628)
+
+129 of 129 checks pass
