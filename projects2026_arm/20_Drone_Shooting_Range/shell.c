@@ -70,11 +70,11 @@ static void cmd_stats(void)
         }
     }
     const volatile uart_stats_t *u = uart_stats();
-    say("switches %lu, i2c errors %lu, oled %lu bytes in %lu flushes, uart tx waits %lu, rx dropped %lu, rx overruns %lu, bad $ lines %lu\n",
+    say("switches %lu, i2c errors %lu, oled %lu bytes in %lu flushes, uart tx waits %lu, rx dropped %lu, rx overruns %lu, rx errors %lu, bad $ lines %lu\n",
         (unsigned long)os_switches(), (unsigned long)i2c_errors,
         (unsigned long)oled_bytes_sent(), (unsigned long)oled_flushes(),
         (unsigned long)u->tx_waits, (unsigned long)u->rx_dropped, (unsigned long)u->rx_overruns,
-        (unsigned long)app_bad_frames());
+        (unsigned long)u->rx_errors, (unsigned long)app_bad_frames());
     uint32_t kmax, kavg, kn;
     os_mutex_lock(&app_lock);
     app_key_latency(&kmax, &kavg, &kn, 1);
@@ -156,6 +156,7 @@ void task_shell(void *arg)
         if (n == 0) { continue; }
         line[n] = '\0';
         n = 0;
+        shell_lines++;
         if      (strcmp(line, "stats")  == 0) { cmd_stats(); }
         else if (strcmp(line, "health") == 0) { cmd_health(); }
         else if (strcmp(line, "scan")   == 0) { cmd_scan(); }

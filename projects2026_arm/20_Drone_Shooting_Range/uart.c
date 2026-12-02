@@ -123,6 +123,14 @@ void USART2_IRQHandler(void)
         USART2->ICR = USART_ICR_ORECF;
         stats.rx_overruns++;
     }
+    /* Framing, noise and parity errors (2026-12-02).  On silicon they do not
+     * stop reception, but nothing cleared them either.  In Wokwi the board
+     * twice stopped receiving while still sending: a flag left set is one way
+     * a UART model can do that.  Clear them (write 1 to ICR) and count them. */
+    if (isr & (USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) {
+        USART2->ICR = USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF;
+        stats.rx_errors++;
+    }
 
     if (isr & USART_ISR_RXNE_RXFNE) {
         uint8_t c = (uint8_t)USART2->RDR;                /* reading RDR clears RXNE */

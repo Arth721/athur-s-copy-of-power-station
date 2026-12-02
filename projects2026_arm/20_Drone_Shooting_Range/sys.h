@@ -33,6 +33,7 @@ extern volatile uint32_t i2c_errors;
 extern uint8_t           oled_ok;      /* written once, before os_start()    */
 extern uint32_t          boot_flags;   /* RCC->CSR2 as found at reset        */
 extern volatile uint8_t  tel_quiet;    /* `quiet`/`loud`: only the shell writes */
+extern volatile uint32_t shell_lines;  /* lines the shell has handled ($ASY); only the shell writes */
 
 #define SAY_MAX 160                            /* one say() line, at most (on the caller's stack) */
 void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

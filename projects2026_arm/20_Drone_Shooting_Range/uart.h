@@ -19,6 +19,7 @@ typedef struct {
     uint32_t rx_dropped;      /* our queue was full: byte thrown away             */
     uint32_t tx_bytes;        /* bytes sent                                       */
     uint32_t tx_waits;        /* times a writer found the ring full and waited    */
+    uint32_t rx_errors;       /* framing, noise or parity errors (FE, NE, PE)     */
 } uart_stats_t;
 
 void uart_init(uint32_t pclk, uint32_t baud);   /* call before os_start()          */

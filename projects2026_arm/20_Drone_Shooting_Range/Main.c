@@ -123,6 +123,7 @@ volatile uint32_t fault_hang, fault_spin, i2c_errors, oled_redraws;
 uint8_t           oled_ok;
 uint32_t          boot_flags;
 volatile uint8_t  tel_quiet;    /* 1 after `quiet`: no telemetry until `loud` */
+volatile uint32_t shell_lines;  /* lines the shell has handled: in $ASY, so a deaf board shows */
 
 /* controls: written by input, consumed by app */
 static pad_t shared_pad;
@@ -351,7 +352,8 @@ static void task_display(void *arg)
 /* ============================================================================
  *  telemetry - 10 Hz: one cycle of the app's frames (app.h); once a second
  *  $ASY,... for the system itself (lesson 19's $SYS, renamed - see the top):
- *      $ASY,<ms>,<idle per mille>,<switches>,<i2c err>,<oled bytes>,<feeds>
+ *      $ASY,<ms>,<idle per mille>,<switches>,<i2c err>,<oled bytes>,<feeds>,
+ *           <rx bytes>,<rx errors>,<rx dropped>,<shell lines>
  *  A cycle is ~0.7-1.2 KB and 115 200 baud carries ~11.5 KB/s, so printing
  *  it waits for the UART (uart.c sleeps 1 ms while its ring is full, letting
  *  the tasks below run): the cycle rate settles where the line allows.
@@ -389,10 +391,16 @@ static void task_tel(void *arg)
             uint32_t now = os_ticks(), it = idle ? idle->ticks : 0;
             uint32_t permille = (now != t_prev) ? (it - idle_prev) * 1000u / (now - t_prev) : 0;
             idle_prev = it;  t_prev = now;
-            len = snprintf(body, sizeof body, "ASY,%lu,%lu,%lu,%lu,%lu,%lu",
+            /* ...,rx bytes,rx errors (FE/NE/PE/ORE),rx dropped,shell lines: sent
+             * without any input, so a board that stops hearing the PC shows
+             * whether bytes still reach its UART (2026-12-02). */
+            const volatile uart_stats_t *u = uart_stats();
+            len = snprintf(body, sizeof body, "ASY,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu",
                            (unsigned long)now, (unsigned long)permille,
                            (unsigned long)os_switches(), (unsigned long)i2c_errors,
-                           (unsigned long)oled_bytes_sent(), (unsigned long)health.feeds);
+                           (unsigned long)oled_bytes_sent(), (unsigned long)health.feeds,
+                           (unsigned long)u->rx_bytes, (unsigned long)(u->rx_errors + u->rx_overruns),
+                           (unsigned long)u->rx_dropped, (unsigned long)shell_lines);
             if (!tel_quiet) { send_body(body, len); }
         }
 
