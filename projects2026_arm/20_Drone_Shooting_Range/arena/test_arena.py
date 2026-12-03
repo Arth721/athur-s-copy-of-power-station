@@ -127,7 +127,7 @@ class Sim:
 
 S_COUNT = 3000
 BEELINE, UCELL = (-79674, -46000), (79674, -46000)
-FIRE = "ENTER"
+FIRE = "SPACE"
 NO_PITCH = -999                     # arena_test_set: leave the gun's pitch alone
 
 
@@ -243,7 +243,7 @@ def test_keys():
     sim.let_go(0, FIRE)
     sim.run(60)
     shot = ammo - sim.d(0, "ammo")
-    check("keys: Enter fires; a shot every 0.45 s (3 in 1 s)", shot == 3, f"{shot} shots")
+    check("keys: Space fires; a shot every 0.45 s (3 in 1 s)", shot == 3, f"{shot} shots")
     sim.lib.arena_test_place(0, 0, 40000, 4, 0)
     sim.key(0, "w", True)                                          # down, and never renewed
     sim.run(2000)

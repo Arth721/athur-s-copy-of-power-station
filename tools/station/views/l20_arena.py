@@ -28,7 +28,7 @@ around that moment on a clock of its own (_state), so cycles that come
 unevenly still move smoothly.  It only draws: every rule is the board's.
 
 KEYS.  The view tells the station which keys it wants beyond the board's:
-W A S D, Q E, T and Enter (key_chars, key_names, key_hold below).
+W A S D, Q E, T and Space (key_chars, key_names, key_hold below).
 
 GRAPHICS.  Three levels, chosen on the top bar (and remembered in
 ~/.power_station_wars.json); lowered 2026-12-02 for slow laptops:
@@ -250,14 +250,14 @@ class Arena(View):
     title = "Project 20 - POWER STATION WARS: Yandex vs Beeline vs Ucell"
     frames = ("ARN", "TWR", "DRN", "DST", "AEV", "ABL", "AEN", "CITY", "TWP", "YOU", "PLR", "LOB", "RES", "PIK",
               "PKP")
-    help = "W A S D fly, arrows aim, Enter fire, 1-5 / Q E altitude, T dance; console: help"
+    help = "W A S D fly, arrows aim, Space fire, 1-5 / Q E altitude, T dance; console: help"
     layout = "view"
     fps = 0                               # no cap: station.py redraws as fast as the PC can (2026-12-02)
     # the keys this game wants beyond the board's (station.py reads these)
     key_chars = "wasdqet12345?"
-    key_names = {"Return": "ENTER", "KP_Enter": "ENTER"}
-    key_hold = ("w", "a", "s", "d", "ENTER")
-    KEYS = (("W A S D", "fly"), ("← →", "turn"), ("↑ ↓", "tilt the gun"), ("Enter", "fire"),
+    key_names = {"space": "SPACE"}             # fire (was Enter until 2026-12-04)
+    key_hold = ("w", "a", "s", "d", "SPACE")
+    KEYS = (("W A S D", "fly"), ("← →", "turn"), ("↑ ↓", "tilt the gun"), ("Space", "fire"),
             ("1-5  Q E", "altitude"), ("T", "dance"), ("help", "in the console"))
 
     def __init__(self, canvas, station):

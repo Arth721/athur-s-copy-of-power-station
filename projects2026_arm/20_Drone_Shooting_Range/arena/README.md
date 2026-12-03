@@ -108,7 +108,7 @@ keyboard layout (on a Russian layout the W key is still W).
 | W A S D | fly: forward, left, back, right (the drone tilts to travel) |
 | ← → | turn |
 | ↑ ↓ | tilt the gun up (to 35°) / down (to 22°) |
-| Enter | fire; hold to keep firing |
+| Space | fire; hold to keep firing |
 | 1-5 | altitude: 6, 12, 18, 24, 30 m |
 | Q / E | one altitude down / up |
 | T | **dance**: the drone stands up and dances the lezginka for 2.6 s (no flying or shooting meanwhile) |
@@ -262,7 +262,7 @@ $CITY,i,n,x0,y0,x1,y1,h  /  $TWP,...  /  $PKP,i,kind,x,y,z      the map: on join
 
 Units are cm, 0.1°, and cm/s². Flags: 2 reloading, 4 shielded, 8 dancing.
 Slots 0-2 are the players, 3-8 the bots. Keys arrive as `$KEY,<key>,<1|0>*CS`: `w a s d`, `UP DOWN LEFT RIGHT`
-and `ENTER` are held (renewed every 200 ms, let go after 0.6 s unrenewed);
+and `SPACE` are held (renewed every 200 ms, let go after 0.6 s unrenewed);
 `1-5 q e t ?` act once, when pressed. To be found, a station sends
 `POWERSTATIONWARS?` to UDP 4100 (broadcast); the server answers
 `POWERSTATIONWARS!,<tcp port>,<players>,<phase>`.

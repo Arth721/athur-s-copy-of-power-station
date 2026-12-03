@@ -18,7 +18,7 @@ range this folder used to hold is kept in [range_v1/](range_v1/).
 
 ```
 cd projects2026_arm\20_Drone_Shooting_Range
-build.bat                 FLASH 29 300 B / 32 KB, RAM 11 784 B / 12 KB, zero warnings
+build.bat                 FLASH 29 424 B / 32 KB, RAM 11 800 B / 12 KB, zero warnings
 host_game.bat             (or: host_game.bat Aziz - your player name)
 ```
 
@@ -54,6 +54,21 @@ projects2026_arm\20_Drone_Shooting_Range\join_game.bat Bob 192.168.1.20    if th
 host's station prints its addresses when it starts. Windows may ask whether to
 let Python through the firewall: allow it on private networks.
 
+**Over a VPN such as Radmin VPN** (the laptops are not on one LAN): no code
+changes, but always give the host's VPN address (`26.x.x.x` in the Radmin
+window), because the UDP broadcast that finds the host does not cross the VPN:
+
+```
+projects2026_arm\20_Drone_Shooting_Range\join_game.bat Bob 26.12.34.56
+```
+
+Windows often files the VPN's network as *Public*, where the usual "allow"
+does not apply. On the **host**, either tick *Public* too when Windows asks
+about Python, set the Radmin network to Private, or allow inbound TCP and UDP
+4100 for Python. A laptop that stays at `waiting for socket://26.x.x.x:4100`
+is almost always the host's firewall. Every laptop needs the same version of
+the repository (`git pull`).
+
 How it works: the host's station passes each laptop's lines on to the board
 with `@1 ` or `@2 ` in front, so `@1 $KEY,w,1*CS` is player 2's W key and
 `@2 ...` player 3's. The first two laptops to connect play (Beeline, then
@@ -75,7 +90,7 @@ gcc into `sitl.dll` and runs them on `Main.c`'s schedule. It sends only what
 
 | Who | Keys / controls |
 |---|---|
-| station | **W A S D** fly, **← →** turn, **↑ ↓** tilt the gun, **Enter** fire (hold), **1-5** altitude 6-30 m, **Q E** one band down / up, **T** dance |
+| station | **W A S D** fly, **← →** turn, **↑ ↓** tilt the gun, **Space** fire (hold), **1-5** altitude 6-30 m, **Q E** one band down / up, **T** dance |
 | the board (player 1) | joystick: fly forward / back and turn; **button A** fire; **knob** altitude |
 
 | Command (console box) | Who | Does |
@@ -137,8 +152,8 @@ The PC version of `arena.c` needed ~10 KB of RAM. The board's version needs ~2 K
 - **No heap** (`link.ld`): `malloc` is never called, so its 512 B went to the
   task stacks (R6).
 
-RAM is 11 784 of 12 288 B (504 B free), including the linker's 1 KB
-reservation for main()'s stack (the interrupts' stack too). Flash is 29 300 of 32 768 B
+RAM is 11 800 of 12 288 B (488 B free), including the linker's 1 KB
+reservation for main()'s stack (the interrupts' stack too). Flash is 29 424 of 32 768 B
 since the bots left the board build (it was 32 660, 108 B free).
 
 ### The frames
@@ -160,7 +175,7 @@ $RES,place,team,active,hp,bots,kills,tdmg,defender     after the match          
 $CITY,i,n,x0,y0,x1,y1,h  $TWP,...  $PKP,...   the map: 3 frames a cycle in the lobby and the
                                     countdown, 1 every 3rd cycle in a match (the host's station
                                     keeps it and sends it whole to a player who joins)
-$ASY,ms,idle,switches,i2c,oled,feeds          once a second
+$ASY,ms,idle,switches,i2c,oled,feeds,rx bytes,rx errors,rx dropped,shell lines   once a second
 ```
 
 Units are cm, 0.1°, and cm/s². Slots 0-2 are the players' stations; slots 3-8
@@ -262,15 +277,21 @@ and a turn key showed in 172 ms (worst 610) before and 78 ms (worst 78)
 after. R4 as written measures the telemetry's arrival, which this does not
 change.
 
-## Status (2026-12-02)
+## Status (2026-12-04)
 
-- `build.bat`: zero warnings, FLASH 29 316 B (89.5 %), RAM 11 784 B (95.9 %),
-  three players and no bots.
-- The hand-ins are in `docs/`: Proposal (with the updated plan), DesignReview
-  (the system as built; the week-2 one is kept), Measurements, HowItWorks
-  (how every part operates), Report (.md and .pdf).
+- `build.bat`: zero warnings, FLASH 29 424 B (89.8 %), RAM 11 800 B (96.0 %),
+  three players and no bots. **Space fires** (it was Enter until 2026-12-04).
+- The hand-ins are in `docs/`, listed against Lab 19's checklist in
+  [docs/README.md](docs/README.md): Proposal (with the updated plan),
+  DesignReview (the system as built; the week-2 one is kept), Measurements,
+  HowItWorks (how every part operates), Report (.md and .pdf), Demo (the B5
+  script and what goes on the presentation's slides).
 - `host\run.bat`: 2 + 43 + 24 checks and R9's fuzz test pass.
-  `arena\test_arena.py`: 129 of 129.
+  `arena\test_arena.py`: 129 of 129 (docs/host-tests-2026-12-04.txt).
+- 2026-12-04: the UART also clears and counts framing/noise/parity errors, and
+  `$ASY` reports the receive counters; `stats`' `late` no longer shows 65535
+  (an early wake-up wrapped as unsigned; now counted as 0 late). Built and
+  host-tested; not yet run in Wokwi.
 - **Watched running in Wokwi** (2026-12-01): lobby, a match with bots, the
   system commands, `hang app` and the reset after it. 2026-12-02: a 3-player
   match, R1-R9 above. Open: the board twice stopped taking input that day

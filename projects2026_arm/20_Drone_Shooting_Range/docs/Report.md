@@ -4,8 +4,8 @@
 |---|---|
 | Course | SOC3050 Embedded Systems, final project (Lab 19), track A (game) |
 | Team | Artur An (U2310033), Adilov Rustam (U2310020), Abdurahimov Jahongir (U2310012) |
-| Date | 2026-12-02 |
-| Repository | branch `power-station-wars`, tag `final` |
+| Date | 2026-12-04 (measurements 2026-12-02) |
+| Repository | github.com/Arth721/athur-s-copy-of-power-station, tag `final`; project folder `projects2026_arm/20_Drone_Shooting_Range` |
 | Board | ST Nucleo-C031C6 (STM32C031C6, Cortex-M0+ at 48 MHz, 32 KB flash, 12 KB RAM) with the course's app board, in Wokwi |
 
 *Team size: Lab 19 B1 asks for 1–2 members; this team has three, which is to be
@@ -38,8 +38,19 @@ by the station's real view code, from the firmware's own C running on the PC
 | Serial link load | **28 %** of 115 200 baud, 0 bad frames in 5 053 |
 | Hung task → reset (Wokwi) | **1.27 s** (limit 1.6 s) |
 | Every stack | **≤ 69 %** used (limit 75 %) |
-| Flash / RAM | 29 316 B (89.5 %) / 11 784 B (95.9 %) |
+| Flash / RAM | 29 424 B (89.8 %) / 11 800 B (96.0 %) |
 | Host tests | 2 + 43 + 24 + 129 checks pass; 30-min fuzz: 0 bad states |
+
+**The final build and the measured build.** R1–R9 were measured in Wokwi on
+2026-12-02, on the build of that day (29 316 B flash). The final build
+(2026-12-04) differs only in:
+
+- the fire key's name (`SPACE`, was `ENTER`);
+- the UART clearing and counting framing/noise/parity errors;
+- four receive counters added to `$ASY`;
+- `stats`' lateness computed signed (§9).
+
+It passes every host test again. It has not been re-measured in Wokwi.
 
 The plan changed during the project: the proposal's single-player shooting range
 was built first, then replaced on the board by its stretch goal, Power Station
@@ -150,12 +161,12 @@ the firmware's flight model and walls, and fades any correction over 0.12 s.
 
 | | Used | Of | |
 |---|---|---|---|
-| FLASH | 29 316 B | 32 768 B | 89.5 % |
-| RAM | 11 784 B | 12 288 B | 95.9 % — **504 B free** |
+| FLASH | 29 424 B | 32 768 B | 89.8 % |
+| RAM | 11 800 B | 12 288 B | 96.0 % — **488 B free** |
 
 RAM: task stacks 6 144 B, idle stack 256, main/interrupt stack 1 028 (no
 heap), the match 1 380, OLED framebuffer 1 032, UART rings 396, task blocks
-256, newlib 388, keys / snapshot / profiling / health 460, the rest 444.
+256, newlib 388, keys / snapshot / profiling / health 460, the rest 460.
 
 | Stack | Size | High-water | Use |
 |---|---|---|---|
@@ -167,7 +178,7 @@ heap), the match 1 380, OLED framebuffer 1 032, UART rings 396, task blocks
 | shell | 368 | 252 | 68.5 % |
 | idle | 64 | 16 | 25.0 % |
 
-The design-review checklist asks for ≥ 1 KB of RAM free; 504 B are free. The
+The design-review checklist asks for ≥ 1 KB of RAM free; 488 B are free. The
 input and app stacks could give back ~512 B, but the team decided to leave the
 RAM as it is (DesignReview.md, decision D2).
 
@@ -176,7 +187,7 @@ RAM as it is (DesignReview.md, decision D2).
 ## 6. Testing
 
 **Host tests** (PC gcc and Python, the same C as the firmware; full output in
-[host-tests-2026-12-02.txt](host-tests-2026-12-02.txt)):
+[host-tests-2026-12-04.txt](host-tests-2026-12-04.txt), run on the final build):
 
 | Test | Result | Checks |
 |---|---|---|
@@ -212,7 +223,7 @@ RAM as it is (DesignReview.md, decision D2).
 | **F1 a task hangs** (`hang app`; the demo fault) | health reports `missing: app` at its next check and stops feeding; IWDG reset ≤ 1 s on silicon; in Wokwi (no IWDG) health resets the board 1.1 s after the last feed; the banner names the cause | Wokwi: 281 ms, reset at 1 265 ms |
 | F2 a task runs away (`spin app`) | every lower task starves, health included; the IWDG resets on silicon. In Wokwi nothing recovers (no IWDG) | silicon only, not verified |
 | F3 the OLED is missing / the bus fails | banner `oled: no ACK at 0x3C`; display stops sending; the game runs on; failures counted in `i2c errors` | design; Wokwi without the part |
-| F4 bad input from a PC | bad checksum → dropped and counted; RX overflow → counted; unknown command → help; random input never breaks the game | R9 fuzz test; `stats` counters 0 |
+| F4 bad input from a PC | bad checksum → dropped and counted; RX overflow → counted; framing/noise/parity error → flag cleared and counted (`rx errors`, since 2026-12-04); unknown command → help; random input never breaks the game | R9 fuzz test; `stats` counters 0 |
 | F5 a laptop drops out | the relay sends `@p leave`; the drone hovers; the next laptop takes the place | `test_relay.py` |
 | F6 Wokwi's link stops | the board plays on; the stations carry on and predict, then ease into the board's state | measured, §6 |
 
@@ -223,13 +234,13 @@ RAM as it is (DesignReview.md, decision D2).
 **Registers and bits.** Every peripheral register and bit name in the project's
 own C files was extracted and checked to be defined in the vendored ST header
 `tools/cmsis/Device/ST/STM32C0xx/Include/stm32c031xx.h`, or in the CMSIS core
-header `tools/cmsis/Core/Include/core_cm0plus.h`. That is 49 macro names and 28
-register fields, each looked up in its peripheral's struct; all were found.
+header `tools/cmsis/Core/Include/core_cm0plus.h`. That is 55 macro names (the
+six error flags added on 2026-12-04 included) and 28 register fields, each looked up in its peripheral's struct; all were found.
 
 | Peripheral | Names used (file) |
 |---|---|
 | RCC | `IOPENR` `GPIOAEN`; `APBENR1` `USART2EN` `DBGEN`; `APBENR2` `ADCEN` `TIM14EN`; `IOPRSTR` `GPIOA/B/C/D/FRST`; `APBRSTR1` `TIM3RST` `USART2RST` `I2C1RST`; `APBRSTR2` `TIM14RST` `ADCRST`; `CSR2` `IWDGRSTF` `WWDGRSTF` `SFTRSTF` `PINRSTF` `PWRRSTF` `LPWRRSTF` `OBLRSTF` `RMVF` (uart.c, prof.c, Main.c, wdog.c) |
-| USART2 | `BRR`; `CR1` `TE` `RE` `UE` `RXNEIE_RXFNEIE` `TXEIE_TXFNFIE`; `ISR` `ORE` `RXNE_RXFNE` `TXE_TXFNF`; `ICR` `ORECF`; `RDR`; `TDR`; `USART2_IRQn` (uart.c) |
+| USART2 | `BRR`; `CR1` `TE` `RE` `UE` `RXNEIE_RXFNEIE` `TXEIE_TXFNFIE`; `ISR` `ORE` `FE` `NE` `PE` `RXNE_RXFNE` `TXE_TXFNF`; `ICR` `ORECF` `FECF` `NECF` `PECF`; `RDR`; `TDR`; `USART2_IRQn` (uart.c) |
 | TIM14 | `PSC` `ARR` `EGR` `UG` `CR1` `CEN` `CNT` (prof.c) |
 | IWDG | `KR` `PR` `PR_0` `PR_1` `RLR` `SR` `PVU` `RVU` `WVU` (wdog.c) |
 | ADC1 | `CR` `ADSTART` `ADSTP` `ADEN` `ADDIS` (Main.c) |
@@ -256,40 +267,46 @@ this report.
 - **Not played on three separate PCs.** The three-laptop route was tested on one PC (`test_relay.py`, real sockets, UDP discovery on loopback). A real LAN, and school Wi-Fi that may block broadcasts, were not tried.
 - **R4 at the PC** fails inside Wokwi (§2); how it behaves on silicon over USB was not measured.
 - **The board stopped taking input twice on 2026-12-02:**
-  - Once before any reset: it still sent, at 84–90 % idle.
-  - Once after R8's software reset: it then also stopped sending. Wokwi pauses a simulation whose tab is hidden, which may explain the second case.
-  - The firmware's receive path was reviewed (ORE cleared, lock-free ring, no lost-wake-up path in the kernel), but the cause was not found.
-  - The shell does not beat the health task (it sleeps for input), so the watchdog would not notice a stuck shell.
-- **`stats` shows `late 65535 ms`** for telem and display after a match: an unsigned wrap in `prof_begin()`, whose cause was not found. It does not affect R1's tasks.
+    - Once before any reset: it still sent, at 84–90 % idle.
+    - Once after R8's software reset: it then also stopped sending. Wokwi pauses a simulation whose tab is hidden, which may explain the second case.
+    - The firmware's receive path was reviewed (ORE cleared, lock-free ring, no lost-wake-up path in the kernel), but the cause was not found.
+    - Since 2026-12-04 the ISR also clears the framing, noise and parity flags (a flag left set is one way a UART model stops receiving). `$ASY` now reports the bytes received, receive errors, bytes dropped and lines the shell handled, once a second, so the next stop can be told apart: bytes not arriving, or arriving and not read. Neither change has run in Wokwi yet.
+    - The shell does not beat the health task (it sleeps for input), so the watchdog would not notice a stuck shell.
+- **`stats` showed `late 65535 ms`** for telem and display after a match. Both ran hundreds of times in those 61 s, so neither was 65 s late. The value was a wake-up *before* its release time: the negative difference wrapped as an unsigned number and hit the clamp in `prof_begin()`. Since 2026-12-04 the difference is signed and an early wake counts as 0 ms late. Why a wake came early was not found. It does not affect R1's tasks.
 - **Wokwi's speed:** CPU figures are Wokwi's, several times slower than silicon; the silicon figures are estimates only.
 - **The screenshot** (§1) is the station's real view code drawing a match from the firmware's C on the PC (`host/sitl.py`), rendered off-screen, not a capture of a Wokwi session.
-- **RAM headroom:** ≥ 1 KB free is not met (504 B; §5).
+- **RAM headroom:** ≥ 1 KB free is not met (488 B; §5).
+- **The final build in Wokwi:** see §1. The 2026-12-04 changes passed the host tests but were not run in Wokwi.
 
 ---
 
 ## 10. AI use
 
 **Tool:** Claude Code (Anthropic's coding agent; Claude models, Opus 5.5 on
-2026-12-02), used in VS Code, from the start of project 20 (2026-11-15) to this
+2026-12-02 and 2026-12-04), used in VS Code, from the start of project 20 (2026-11-15) to this
 report. The repository's `CLAUDE.md` status table records each session's work.
 
 **What it was used for:**
+
 - **Code:** it wrote and changed most of project 20's code:
-  - `app.c` and `arena/arena.c` (the game and its move onto the board);
-  - this folder's fixed `uart.c` and `oled.c`, `Main.c`'s reset path and task tuning;
-  - the station's 3D view, its relay (`--host`/`--join`), and the prediction and smoothing that hide Wokwi's link stops;
-  - the host tests and the fuzz test;
-  - the launch scripts.
+    - `app.c` and `arena/arena.c` (the game and its move onto the board);
+    - this folder's fixed `uart.c` and `oled.c`, `Main.c`'s reset path and task tuning;
+    - the station's 3D view, its relay (`--host`/`--join`), and the prediction and smoothing that hide Wokwi's link stops;
+    - the host tests and the fuzz test;
+    - the launch scripts.
 - **Measurement and debugging:** it wrote and ran the scripts that measured R1–R9 in Wokwi over the serial port. It diagnosed Wokwi-specific faults: the UART byte loss and deadlock, the reset path, and the link stops.
-- **Documents:** it drafted the proposal's updated plan, the design review, the measurement record, HowItWorks.md, and this report.
+- **Documents:** it drafted the proposal's updated plan, the design review, the measurement record, HowItWorks.md, the demo script and slide content (Demo.md), and this report.
 
 **What the team did and decided:**
+
 - chose the project and the game, and its rules and look;
-- decided the scope changes: Power Station Wars on the board, three human players and no bots, lower graphics, bigger drones and hit box, no music, no frame cap, renamed launch scripts;
+- decided the scope changes: Power Station Wars on the board, three human players and no bots, lower graphics, bigger drones and hit box, no music, no frame cap, renamed launch scripts, Space to fire;
+- makes the presentation itself;
 - ran and played the game in Wokwi, and reported what felt wrong (lag, stalls);
 - decided to leave the RAM headroom as it is.
 
 **Verification:**
+
 - Register and bit names were checked against the ST/CMSIS headers (§8), as slide 26 asks.
 - Every number in this report comes from a measurement or test whose output is in the repository.
 
@@ -324,7 +341,7 @@ last reset: none recorded - a simulator, most likely (CSR2 0x00000000)
 The complete serial log of that run, with R8's reset, is
 [measurements-2026-12-02.log](measurements-2026-12-02.log).
 
-### B. Host test output (summary; full text in host-tests-2026-12-02.txt)
+### B. Host test output, final build (summary; full text in host-tests-2026-12-04.txt)
 
 ```
 host/test_health.c     2 of 2 checks pass
@@ -338,5 +355,6 @@ arena/test_arena.py    129 of 129 checks pass
 ### C. Build
 
 ```
-build.bat   FLASH: 29316 B of 32 KB (89.47 %)   RAM: 11784 B of 12 KB (95.90 %)   zero warnings
+build.bat   FLASH: 29424 B of 32 KB (89.79 %)   RAM: 11800 B of 12 KB (96.03 %)   zero warnings   (final, 2026-12-04)
+build.bat   FLASH: 29316 B of 32 KB (89.47 %)   RAM: 11784 B of 12 KB (95.90 %)   zero warnings   (measured in Wokwi, 2026-12-02)
 ```

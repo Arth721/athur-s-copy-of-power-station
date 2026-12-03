@@ -28,8 +28,14 @@ void prof_begin(prof_t *p, uint32_t release_ms, uint32_t now_ms)
         p->clear = 0;
     }
     p->t0 = prof_us();
-    uint32_t late = now_ms - release_ms;
-    if (late > 0xFFFFu) { late = 0xFFFFu; }
+    /* Signed (2026-12-04): `stats` showed `late 65535` for telem and display,
+     * which ran hundreds of times in the same 61 s - so not 65 s late, but a
+     * wake-up BEFORE its release time, whose negative difference wrapped as
+     * unsigned and hit the clamp.  Early is not late: count it as 0.  Why a
+     * wake came early was not found. */
+    int32_t late = (int32_t)(now_ms - release_ms);
+    if (late < 0) { late = 0; }
+    if (late > 0xFFFF) { late = 0xFFFF; }
     if (late > p->late_max_ms) { p->late_max_ms = (uint16_t)late; }
 }
 

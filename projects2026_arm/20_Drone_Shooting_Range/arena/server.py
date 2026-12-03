@@ -98,7 +98,7 @@ HELP = """commands - type them in the station's console box, then Enter:
   kick <name>       admin <name>  hand the admin role over
 keys - click the picture first:
   W A S D   fly: forward, left, back, right       arrows   aim: turn, and tilt the gun up / down
-  Enter     fire (hold): a shot every 0.45 s, 8 a magazine, 2 s to reload
+  Space     fire (hold): a shot every 0.45 s, 8 a magazine, 2 s to reload
   1-5       altitude 6 12 18 24 30 m              Q / E    one altitude down / up
   T         dance!                                ?        this list
 the stations' cores are 26-34 m up; a hit costs 10 HP, 15 or 20 with an upgraded gun.

@@ -63,7 +63,7 @@ static const uint8_t PK_KIND[AR_PICKS] = { PK_HEAL, PK_UPGRADE, PK_HEAL };
 enum { K_W, K_A, K_S, K_D, K_UP, K_DOWN, K_LEFT, K_RIGHT, K_FIRE, K_N };
 enum { P_DANCE = 1 };
 #define KEY_LIVE_MS  600u          /* a held key not renewed this long: up  */
-static const char *const KEY_NAME[K_N] = { "w", "a", "s", "d", "UP", "DOWN", "LEFT", "RIGHT", "ENTER" };
+static const char *const KEY_NAME[K_N] = { "w", "a", "s", "d", "UP", "DOWN", "LEFT", "RIGHT", "SPACE" };
 
 /* what a drone is told to do this step: by the keys, or by a bot's mind */
 typedef struct {

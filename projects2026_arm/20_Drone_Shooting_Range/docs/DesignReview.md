@@ -136,7 +136,7 @@ Result: ~10 cycles a second at 73 % idle with three players (meas.).
 | a match cycle (ARN TWR PIK DRN DST AEV ABL AEN) | ~309 B average, 432 B at the 95th percentile (meas., `test_app.py`) | 10 Hz | ~27 % |
 | the roster (PLY PLR LOB) | ~120 B | on change, else every 2 s | ~1 % |
 | the map (CITY TWP PKP), round and round | ~45 B a frame | 1 every 3rd cycle in a match | ~1 % |
-| `$ASY` | ~45 B | 1 Hz | < 1 % |
+| `$ASY` | ~70 B | 1 Hz | < 1 % |
 | **Total, measured** | 3 271 B/s | | **28.4 %** ✓ ≤ 60 % (R7) |
 
 Into the board: key frames of 15–20 B, each sent twice 60 ms apart by the
@@ -169,8 +169,8 @@ From this build (`arm-none-eabi-size -A`, `nm -S` on `Main.elf`, 2026-12-02):
 
 | | Used | Of | |
 |---|---|---|---|
-| FLASH | 29 316 B | 32 768 B | 89.5 % |
-| RAM | 11 784 B | 12 288 B | 95.9 % → **504 B free ✗ (B3 asks ≥ 1 KB)** |
+| FLASH | 29 424 B | 32 768 B | 89.8 % |
+| RAM | 11 800 B | 12 288 B | 96.0 % → **488 B free ✗ (B3 asks ≥ 1 KB)** |
 
 | RAM item | Bytes |
 |---|---|
@@ -183,8 +183,8 @@ From this build (`arm-none-eabi-size -A`, `nm -S` on `Main.elf`, 2026-12-02):
 | task control blocks | 256 |
 | newlib `__sf` 312 + `_impure_data` 76 | 388 |
 | keys 132, telemetry snapshot `q` 128, `prof` 112, `health` 88 | 460 |
-| everything else (players, results, locks, counters) | 444 |
-| **Total** | **11 784** |
+| everything else (players, results, locks, counters) | 460 |
+| **Total** | **11 800** |
 
 ### Stacks
 
@@ -202,7 +202,7 @@ From this build (`arm-none-eabi-size -A`, `nm -S` on `Main.elf`, 2026-12-02):
 
 The week-2 plan was to cut the stacks after measuring them. They were cut, but
 the room went back into the stacks that R6 needed (display, health and shell
-had reached 73–80 %), and the heap was removed (`link.ld`). Today 504 B are free.
+had reached 73–80 %), and the heap was removed (`link.ld`). Today (2026-12-04) 488 B are free.
 The input and app stacks could give ~512 B (input 160 → 96 words, app 192 → 128
 words, both still under 65 %). The team decided to leave the RAM as it is, so
 B3's ≥ 1 KB item is reported as **not met**.
@@ -243,7 +243,7 @@ B3's ≥ 1 KB item is reported as **not met**.
 | F1 | a task hangs | `hang app` (or input, display, telem) | health sees no beat at its next check (≤ 250 ms) and prints `missing: app`; LD4 stops. Silicon: the IWDG resets ≤ 1.0 s after the last feed. Wokwi (no IWDG): health resets the board 1.1 s after the last feed. The banner names the cause. | **the demo fault**; Wokwi: reset at 1 265 ms |
 | F2 | a task runs away | `spin app` | it starves every task below it, health included: no feeds, so the IWDG resets on silicon ≤ 1.0 s. In Wokwi nothing recovers: there is no IWDG, and health cannot run. A simulator limit. | silicon only; not verified |
 | F3 | the OLED is missing or the bus fails | remove the OLED from `diagram.json` | banner: `oled: no ACK at 0x3C`; the display skips sending; the game and the stations run on; a failed transfer counts in `i2c errors` | Wokwi run without the part |
-| F4 | bad input from a PC | a `$KEY` with a wrong checksum, a flood, unknown commands | a bad frame is dropped and counted (`bad $ lines`); a full RX ring drops bytes and counts `rx dropped`; an unknown command gets the help line; random input never breaks the game (R9) | `test_fuzz.py`; `stats` |
+| F4 | bad input from a PC | a `$KEY` with a wrong checksum, a flood, unknown commands | a bad frame is dropped and counted (`bad $ lines`); a full RX ring drops bytes and counts `rx dropped`; framing/noise/parity errors are cleared and counted (`rx errors`); an unknown command gets the help line; random input never breaks the game (R9) | `test_fuzz.py`; `stats` |
 | F5 | a laptop drops out | close its station, or pull its network | the host's relay sends `@p leave`; the board lets go of that drone's keys and it hovers in place; a watching laptop, or the next one to connect, takes place p and with it that drone | `test_relay.py` |
 | F6 | the link stops (Wokwi) | — (Wokwi does it every ~2.6 s) | the board plays on in real time; the station predicts your drone and carries the rest on, then eases into the board's state | HowItWorks.md §6; Measurements |
 
@@ -261,7 +261,7 @@ B3's ≥ 1 KB item is reported as **not met**.
 | Timing budget < 70 %, estimates marked | ✓ 26.7 % busy (meas.) | §3 |
 | Latency as a sum, against the requirement | ✓ ≤ 162 ms (est.), 153 ms (meas., board) | §3 |
 | I²C bytes per frame | ✓ 282 B a redraw (meas.) | §3, R3 |
-| Flash and RAM from the build; ≥ 1 KB RAM headroom | ✓ / **✗ 504 B** (D2) | §4 |
+| Flash and RAM from the build; ≥ 1 KB RAM headroom | ✓ / **✗ 488 B** (D2) | §4 |
 | Every stack sized with a reason | ✓, every one ≤ 69 % after the match | §4 |
 | Every task that should be alive beats health | ✓ input, app, display, telem. The shell does not: it sleeps until a line comes, so a stuck shell would go unnoticed (see Measurements, "Not verified") | §2 |
 | Every wait bounded | ✓ I²C (`SPIN_LIMIT`), IWDG start, the ADC switch-off (2 000 polls); a UART writer waits while the TX ring is full, bounded by the UART draining | `Main.c`, `uart.c` |

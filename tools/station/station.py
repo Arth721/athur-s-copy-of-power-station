@@ -853,7 +853,7 @@ class Station:
     def _key_name(self, e):
         """The key's name for $KEY, or None if the board has no use for it.  A
         view can add keys: key_chars (letters), key_names (Tk keysym -> name,
-        e.g. {"Return": "ENTER"}) and key_hold (keys held down, renewed)."""
+        e.g. {"space": "SPACE"}) and key_hold (keys held down, renewed)."""
         v = self.view
         named = getattr(v, "key_names", None) or {}
         if e.keysym in named:

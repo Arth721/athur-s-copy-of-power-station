@@ -43,7 +43,7 @@
  *
  * KEYS (the station sends $KEY,<key>,<1|0>*CS; arena_key() reads them):
  *   w a s d   fly: forward, left, back, right      arrows  aim: turn / gun up-down
- *   Enter     fire (hold)                          1-5     altitude 6-30 m
+ *   Space     fire (hold)                          1-5     altitude 6-30 m
  *   q e       one altitude band down / up          t       dance (the lezginka)
  *   ?         the server prints the help
  */
@@ -68,7 +68,7 @@
 #define AR_EV          12u         /* events between two telemetry cycles   */
 #endif
 #define AR_BLOCKS      49u         /* the city: 7 x 7 blocks, 1-4 buildings each */
-#define AR_KEYS        9u          /* held keys: w a s d, 4 arrows, Enter   */
+#define AR_KEYS        9u          /* held keys: w a s d, 4 arrows, Space   */
 #define AR_PICKS       3u          /* pickup points: heal, upgrade, heal    */
 #define AR_NOBODY      255u
 

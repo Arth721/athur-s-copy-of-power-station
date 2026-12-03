@@ -264,7 +264,7 @@ banner, health reports. The station prints text lines in its console.
 
 | Line | Meaning |
 |---|---|
-| `$KEY,<key>,1*CS` / `$KEY,<key>,0*CS` | a key pressed / released. Keys: `w a s d` (fly), `UP DOWN` (tilt the gun), `LEFT RIGHT` (turn), `ENTER` (fire), `1`–`5` (altitude), `q e` (a band down / up), `t` (dance) |
+| `$KEY,<key>,1*CS` / `$KEY,<key>,0*CS` | a key pressed / released. Keys: `w a s d` (fly), `UP DOWN` (tilt the gun), `LEFT RIGHT` (turn), `SPACE` (fire), `1`–`5` (altitude), `q e` (a band down / up), `t` (dance) |
 | `$MIRROR,1*CS` | the station's heartbeat, once a second (keeps a relayed player marked online) |
 | `name <you>`, `team <station>`, `who`, `join`, `leave`, `help` | the lobby |
 | `start`, `test`, `reset` | the host (player 0) only |
@@ -300,7 +300,7 @@ Then, less often:
 |---|---|
 | `$PLY` (who player p is), `$PLR` (the roster), `$LOB` (the lobby), `$RES` (the results table) | when they change, else every 2 s |
 | `$CITY` (a building), `$TWP` (a tower), `$PKP` (a pickup point) | the map, round and round: 3 frames a cycle in the lobby, 1 every 3rd cycle in a match |
-| `$ASY` | ms, idle ‰, task switches, I²C errors, OLED bytes, watchdog feeds | once a second |
+| `$ASY` | ms, idle ‰, task switches, I²C errors, OLED bytes, watchdog feeds, bytes received, receive errors (FE/NE/PE/ORE), bytes dropped, lines the shell handled | once a second |
 
 Units: cm, tenths of a degree, cm/s². A match cycle is ~309 B on average
 (432 B at the 95th percentile). Measured in a 3-player match, the board sent
@@ -385,7 +385,9 @@ frame rate (down under 24 fps, up over 48).
 
 Click the picture, and keys go to the board as `$KEY` frames. Letters are
 matched by the key's position, so a Russian or Uzbek keyboard layout works.
-Losing focus releases every held key.
+Losing focus releases every held key. **Space fires** (`$KEY,SPACE,…`; it was
+Enter until 2026-12-04). Space only fires while the picture has the focus;
+in the console box it types a space, as it should.
 
 ---
 
@@ -429,7 +431,10 @@ Why this order is argued in [DesignReview.md](DesignReview.md) §2. Measured in 
 **Receiving.** USART2's interrupt (priority 1, above the kernel) runs for every
 byte:
 1. If the overrun flag (ORE) is set, clear it and count it. On an STM32, a set
-   ORE stops reception until it is cleared.
+   ORE stops reception until it is cleared. The framing, noise and parity flags
+   (FE, NE, PE) are cleared and counted too (`rx errors` in `stats`): the Wokwi
+   board twice stopped receiving while it still sent, and a flag left set is
+   one way a UART model can do that (2026-12-02).
 2. Read the byte from RDR and put it in a **128-byte ring**. The ring is
    lock-free: only the ISR writes the head, only the shell writes the tail.
 3. At the end of a line (`\n` or `\r`), or when the ring is full, put one
@@ -510,7 +515,7 @@ and the M0+'s lack of an FPU make floats expensive.
    tested only against the buildings of its own block (the streets are wider
    than the 1.2 m clearance), so a test costs at most 4 boxes. Into a wall: stop
    that axis. Onto a roof: stay on it. Also the towers' legs and the city's edge.
-4. **Firing**: Enter held, with a round in the magazine (8) and the 0.45 s
+4. **Firing**: Space held, with a round in the magazine (8) and the 0.45 s
    cooldown over. A bullet starts 0.4 m ahead at 40 m/s plus the drone's speed,
    tilted with the gun, and lives 1.1 s (44 m).
 5. **Bullets** (`bullets`): each moves; then the segment it travelled this

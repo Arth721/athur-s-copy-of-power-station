@@ -75,7 +75,7 @@ int  app_line(const char *line, char *reply, size_t n);
 #define APP_HELP \
     "game: name <you>  team <yandex|beeline|ucell>  who  help\n" \
     "host (player 0) only: start  test  reset\n" \
-    "keys: W A S D fly, arrows turn / tilt the gun, Enter fire, 1-5 Q E altitude, T dance\n" \
+    "keys: W A S D fly, arrows turn / tilt the gun, Space fire, 1-5 Q E altitude, T dance\n" \
     "board: joystick fly + turn, A fire, knob altitude\n" \
     "system: stats health scan hang/spin <task> reboot quiet loud\n"
 

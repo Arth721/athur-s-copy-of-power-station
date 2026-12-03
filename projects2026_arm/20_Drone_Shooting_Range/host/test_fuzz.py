@@ -29,7 +29,7 @@ import sitl  # noqa: E402
 STEPS = int(sys.argv[1]) if len(sys.argv) > 1 else 90000
 SEED = int(sys.argv[2]) if len(sys.argv) > 2 else 2026
 LIM_CM = 12800                       # the city's edge (arena.h AR_LIM, cm)
-KEYS = ("w", "a", "s", "d", "UP", "DOWN", "LEFT", "RIGHT", "ENTER", "1", "2", "3", "4", "5", "q", "e", "t", "?")
+KEYS = ("w", "a", "s", "d", "UP", "DOWN", "LEFT", "RIGHT", "SPACE", "1", "2", "3", "4", "5", "q", "e", "t", "?")
 NAMES = {"ARN", "TWR", "PIK", "DRN", "DST", "AEV", "ABL", "AEN", "CITY", "TWP", "PKP", "PLY", "PLR", "LOB", "RES"}
 EVENTS = {"?", "HIT", "KILL", "TOWER", "FALL", "SPAWN", "START", "GO", "OVER", "HEAL", "UPGRADE", "PICKUP"}
 NAME_CHARS = set(string.ascii_letters + string.digits + "_-")
